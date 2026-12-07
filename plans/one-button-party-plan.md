@@ -49,7 +49,7 @@ A realistic party set is runner + rhythm + 2–3 micro games. Add the co-op game
 **Not as a drop-in replacement. Don't use it for this.**
 - **No native USB.** The ESP8266 talks to the PC through a USB-to-serial chip, so it **can't appear as a gamepad or keyboard**. GP2040-CE doesn't run on it either.
 - **Too few safe pins.** It has about 9 usable inputs once you avoid the boot-strap pins (GPIO0/2/15), the serial pins (1/3) and GPIO16, which has no pull-up. A Pico has 26.
-- **The only way to make it work** is custom firmware that sends presses over Wi-Fi (UDP) or serial, plus a Godot-side receiver (a UDP listener, or a serial GDExtension). That's more code, more latency risk and more party-day failure modes. It's bad for a beginner on a one-month deadline.
+- **The only way to make it work** is custom firmware that sends presses over Wi-Fi (UDP) or serial, plus a Godot-side receiver (a UDP listener, or a serial GDExtension). That's more code, more latency risk and more party-day failure modes. It's bad for a beginner on a one-month deadline. **If wireless matters to you, see Section 2c (wireless pods)** for the full design using the D1 mini boards you already own.
 - **If you want an ESP-family board anyway**, pick one with native USB: **ESP32-S2 or ESP32-S3**. They can act as a USB keyboard through Arduino `USBHIDKeyboard` or CircuitPython. The Pico is still the easiest, cheapest and best documented.
 
 ### Using keyboards instead of gamepads
@@ -98,6 +98,58 @@ A realistic party set is runner + rhythm + 2–3 micro games. Add the co-op game
 - **Godot side:** the same unique-key → slot table as above. `event.is_echo()` filtering, F13–F24, and the focus caveats all apply.
 
 **Recommendation:** all three paths work: Pico gamepads, Pico keyboards and macro pads. Because games only see player slots, you can pick based on which test passes first. **Macro pads are the fastest and least risky given your timeline and experience; Pico + arcade buttons gives the best party feel.** A good hedge is to buy 1 macro pad and the Pico parts now, and decide at the week-1 go/no-go spike. For the Pico paths specifically, either mode runs on the same hardware. You choose the mode in GP2040-CE's web configurator, so you can **switch at the go/no-go spike** if one misbehaves. Keyboard mode is the simpler fallback, because it avoids the XInput 4-controller cap and Steam entirely. If you go with keyboards, buy **4 Picos instead of 3** (4 × 4–8 buttons).
+
+## 2c. Wireless pods option (Wemos/AITRIP D1 mini, ESP8266)
+
+**The idea:** 8 battery-powered pods, each a D1 mini with 4 buttons (one pod per team of 4). They send button states wirelessly, and the PC turns them into slots 0–31. Games don't change: `ButtonHub` gains one more input source.
+
+### Recommended radio: ESP-NOW, not Wi-Fi
+ESP-NOW is Espressif's built-in **direct board-to-board radio protocol**. It runs on the same chip and is supported by the ESP8266 Arduino core. Compared with normal Wi-Fi it's much more stable for this job:
+- **No router and no connecting.** Pods start sending the moment they power on. Wi-Fi's slowest and flakiest steps (joining the network, getting an address, reconnecting after a dropout) don't exist.
+- **Lower and steadier delay:** typically a few milliseconds, versus Wi-Fi's occasional 50 ms+ spikes.
+- **Easy to set up:** each pod sends packets to one receiver board's hardware (MAC) address.
+
+```
+[4 buttons]─D1 mini pod #1 ┐
+   ...                     ├─ ESP-NOW radio ─> receiver D1 mini ─USB serial─> PC
+[4 buttons]─D1 mini pod #8 ┘                                                  │
+                                         Python bridge (serial → UDP) ─> Godot ButtonHub
+```
+
+**Receiver choices:**
+1. **Baseline, using boards you own:** a 9th D1 mini on USB receives ESP-NOW packets and prints them to serial. A ~30-line Python script (`pyserial`) forwards them to Godot over UDP on localhost, and Godot reads them with `PacketPeerUDP`. That's your original Python-program idea.
+   - The D1 mini's USB chip is a CH340. Windows 10/11 usually installs its driver automatically; if not, install the CH340 driver.
+2. **Upgrade, with no PC software:** an **ESP32-S3** receiver (~$10). It speaks ESP-NOW to the ESP8266 pods *and* has native USB, so it can appear as a **USB keyboard** sending 32 unique keys (Section 2b). No Python bridge, no serial.
+   - Check during the spike that ESP8266 → ESP32 ESP-NOW works with your Arduino core versions.
+
+### Making it as stable as possible
+- **Send whole state, repeatedly.** Each packet holds `{pod_id, sequence number, 4-bit button state}`. Send it immediately on any change, then repeat every ~20–50 ms as a heartbeat. A lost packet gets fixed by the next one, and a stale or out-of-order packet is dropped by its sequence number.
+- **Burst on change.** Send each state change 2–3 times about 2 ms apart, which costs almost nothing and removes most packet loss.
+- **Fixed channel.** Put the pods and receiver on one 2.4 GHz channel (1, 6 or 11). Use a phone Wi-Fi analyzer app at the venue to pick the quietest one.
+- **Line of sight.** Keep the receiver up high and visible (e.g. on top of the TV), not behind the PC case or a metal stand. Use a short USB extension cable if needed.
+- **Pod status in the button tester.** Show a green/red dot per pod (packet seen in the last 250 ms) plus signal quality, so dead or out-of-range pods are obvious at once.
+- **Failsafe:** if a pod goes silent for 250 ms or more, release all its buttons so nobody gets stuck "held."
+- **Debounce in the pod sketch** (~5–10 ms), same as the wired setups.
+
+### If you use plain Wi-Fi instead (less stable)
+Use a dedicated travel router with no internet and nothing else on it, static IP addresses for the pods, and a fixed channel. Disable power saving with `WiFi.setSleepMode(WIFI_NONE_SLEEP)`, and add auto-reconnect logic. Send UDP to the PC, and Godot listens directly (no Python needed). The packet format and failsafe above still apply.
+
+### D1 mini pin and power notes
+- **Button pins:** use **D1 (GPIO5), D2 (GPIO4), D5 (GPIO14), D6 (GPIO12)**, with D7 (GPIO13) as a spare. Turn on the internal pull-ups (`INPUT_PULLUP`) and wire each button between its pin and GND.
+- **Avoid D3, D4 and D8.** Those pins decide how the board starts up, so a held button at power-on can stop it booting. Avoid D0 too, since it has no internal pull-up.
+- **Power:** each pod draws ~80 mA from a micro-USB power bank.
+  - Many power banks **switch off when the current draw is this low.** Test your exact bank for 30+ minutes, or buy banks with an "always on" or low-current mode.
+  - Alternatively, use USB wall chargers with long cables.
+- **Soldering practice:** D1 minis ship with loose headers, which are ideal first solder joints. Solder the button wires to the board or to a small protoboard shield.
+- **Pod enclosure:** a small box with 4 arcade buttons on short leads (or one 4-button box per team), the D1 mini inside, and a power bank taped or strapped to it.
+
+### Rhythm game note
+ESP-NOW is good enough for the runner, micro games and team games. For the rhythm game, widen the timing windows slightly, add the latency-calibration screen from Section 4, and **measure** the end-to-end delay and jitter during the spike before committing.
+
+### Effort and schedule fit
+- **Code:** pod sketch (~80 lines), receiver sketch (~30), Python bridge (~30), Godot UDP source in `ButtonHub` (~40). It's very doable with AI help, but it's real work on top of learning Godot.
+- **Week-1 go/no-go spike:** 2 pods + receiver. Hold all 8 buttons, then check that every tile stays lit, nothing sticks, and delay looks low. Then run 30 minutes with phones nearby and look for dropouts.
+- **Keep a wired fallback** (Picos or macro pads). It needs no game changes, so it's a cheap insurance policy.
 
 ## 3. Hardware plan
 
@@ -192,7 +244,7 @@ A realistic party set is runner + rhythm + 2–3 micro games. Add the co-op game
   - Art pass.
 - **Week 4:** Playtest with 4–8 friends (bots fill the rest), juice and bug fixes, export the Windows build, then freeze.
 
-**Fallbacks if things slip:** the hub isn't done → switch the Picos to keyboard mode (Section 2b), use macro pads, or use the zero-delay encoder kit. A game isn't done → cut it; the micro games carry the party.
+**Fallbacks if things slip:** the hub isn't done → switch the Picos to keyboard mode (Section 2b), use macro pads, or use the zero-delay encoder kit. Wireless pods (Section 2c) are flaky → fall back to any wired option. A game isn't done → cut it; the micro games carry the party.
 
 ## 6. Verification
 - **Hardware:** multimeter continuity for every puck. `joy.cpl` shows 2 Xbox controllers that respond to every input. Button tester lights all 32 tiles, including simultaneous D-pad L+R and Up+Down on the same board, and LT/RT. Hold all 32 buttons at once and every tile stays lit. Unplug and replug a board mid-session and the game recovers.
