@@ -7,6 +7,15 @@ This is for a birthday party less than a month away (planned 2026-12-06). It nee
 
 You're new to both Godot and electronics, and you'll draw all the art yourself (AI helps only with effects and "juice"). The repo is empty except for `plans/`. Once this plan is approved, the first step is to copy it to `/home/sloh/projects/one-button-games/plans/one-button-party-plan.md`.
 
+## ✅ Hardware decision (2026-12-06): wireless pods, Option A
+**Chosen setup: ESP-NOW wireless pods built from hardware you already own, for 25 players.**
+- **Receiver:** 1 D1 mini on USB to the PC. It receives ESP-NOW packets and writes them to serial. A Python bridge (`pyserial`, serial → UDP on localhost) forwards them to Godot's `ButtonHub`, which reads them with `PacketPeerUDP`.
+- **Pods:** 5 D1 minis × **5 buttons** (D1, D2, D5, D6, D7, using `INPUT_PULLUP`) = **25 slots**. If you need more, the RX pin (GPIO3) can be a 6th button per pod, for 30.
+- **Owned hardware:** 6× AITRIP/Wemos D1 mini (ESP8266, CH340 USB), 1× Elegoo Uno R3, 1× Uno with an unknown USB chip.
+- **Wired fallback / expansion:** an Uno as a wired serial hub (~18 usable pins: D2–D13, A0–A5) feeding the **same** Python bridge. It's a spare path to 32 players or a backup if the radio is flaky. The Unos can't receive ESP-NOW because they have no radio.
+- **Team games:** 5-button pods don't split evenly into teams of 4, so the game forms teams from slots rather than by pod.
+- **Status of other sections:** Section 2c details still apply (packet format, heartbeat, failsafe, fixed channel, power-bank caveat). Sections 2, 2b and 3 (Pico/GP2040-CE, macro pads) are now **alternatives only**. Their BOM is not needed except buttons, wire, enclosures, power banks and soldering tools.
+
 ---
 
 ## 1. Feasibility verdict
@@ -151,7 +160,7 @@ ESP-NOW is good enough for the runner, micro games and team games. For the rhyth
 - **Week-1 go/no-go spike:** 2 pods + receiver. Hold all 8 buttons, then check that every tile stays lit, nothing sticks, and delay looks low. Then run 30 minutes with phones nearby and look for dropouts.
 - **Keep a wired fallback** (Picos or macro pads). It needs no game changes, so it's a cheap insurance policy.
 
-## 3. Hardware plan
+## 3. Hardware plan (original Pico design: now an alternative, see the hardware decision above)
 
 ### Architecture
 ```
@@ -194,6 +203,7 @@ ESP-NOW is good enough for the runner, micro games and team games. For the rhyth
 
 ### Project layout (to create in `/home/sloh/projects/one-button-games/game/`)
 - `autoload/button_hub.gd`: the hardware abstraction.
+  - **Primary source (the chosen hardware):** UDP packets from the Python bridge, each `{pod_id, seq, button bits}`. It maps `(pod, button)` to a slot, drops stale sequence numbers, and releases all of a pod's buttons when the pod is silent for 250 ms or more.
   - Handles `InputEventJoypadButton`, `InputEventJoypadMotion` (triggers, with hysteresis) and `InputEventKey` (dev mode: 32 keys across 1–0, Q–P, A–L, Z–/).
   - Maps each input to a slot 0–31 through a small table: `{board_index, control} -> slot`.
   - Tracks the host device id and excludes it from slots.
@@ -234,7 +244,7 @@ ESP-NOW is good enough for the runner, micro games and team games. For the rhyth
 - **Day 0–1:** Order everything. Install Godot. Do the Dodge the Creeps tutorial.
 - **Week 1:**
   - SW: project skeleton, `ButtonHub` (keyboard mode), `Players` + bots, button tester, join screen, Mass Runner prototype.
-  - HW (when parts land): flash one Pico, wire 1 button with jumper wire, and see it in `joy.cpl` and the tester. **This is the go/no-go spike: confirm both Picos + host pad are seen and all 16 inputs per board reach Godot, including D-pad Left+Right held at the same time.** Do a soldering practice session.
+  - HW: flash the receiver D1 mini and 2 pods with ESP-NOW sketches, wire buttons on a breadboard, and run the Python bridge into the button tester. **This is the go/no-go spike: hold all 10 buttons at once, then check that every tile stays lit, nothing sticks, and delay is low. Run 30 minutes with phones nearby and look for dropouts. Also test the power-bank auto-off.** If it fails, fall back to the Uno wired hub. Do a soldering practice session (D1 mini headers).
 - **Week 2:**
   - HW: build all 32+ pucks and the hub box, testing each with the multimeter and then the tester.
   - SW: game flow/menu/scoreboard, 2 micro games, Mass Runner polish.
