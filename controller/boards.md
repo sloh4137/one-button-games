@@ -12,5 +12,6 @@ Fill in the MAC address from the `hello_board` sketch (M1).
 | B5 | | | | | |
 | B6 | | | | | |
 
-**Roles:** `receiver` (on USB at the PC), `pod` (5 buttons), `spare`, `broken`.
-**Player slots:** pod 1 = 0–4, pod 2 = 5–9, pod 3 = 10–14, pod 4 = 15–19, pod 5 = 20–24.
+**Roles:** `receiver` (on USB at the PC), `pod` (4 buttons), `spare`, `broken`.
+**Player slots:** pod 1 = 0–3, pod 2 = 4–7, pod 3 = 8–11, pod 4 = 12–15, pod 5 = 16–19.
+*(Optional expansion to 8 pods / 32 players: add rows B7–B9 for pod 6 = 20–23, pod 7 = 24–27, pod 8 = 28–31.)*

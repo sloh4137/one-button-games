@@ -7,13 +7,14 @@ This is for a birthday party less than a month away (planned 2026-12-06). It nee
 
 You're new to both Godot and electronics, and you'll draw all the art yourself (AI helps only with effects and "juice"). The repo is empty except for `plans/`. Once this plan is approved, the first step is to copy it to `/home/sloh/projects/one-button-games/plans/one-button-party-plan.md`.
 
-## ✅ Hardware decision (2026-12-06): wireless pods, Option A
-**Chosen setup: ESP-NOW wireless pods built from hardware you already own, for 25 players.**
+## ✅ Hardware decision (2026-12-06, updated): wireless pods, Option A
+**Chosen setup: ESP-NOW wireless pods built from hardware you already own — 20 players to start, expandable to 32.**
 - **Receiver:** 1 D1 mini on USB to the PC. It receives ESP-NOW packets and writes them to serial. A Python bridge (`pyserial`, serial → UDP on localhost) forwards them to Godot's `ButtonHub`, which reads them with `PacketPeerUDP`.
-- **Pods:** 5 D1 minis × **5 buttons** (D1, D2, D5, D6, D7, using `INPUT_PULLUP`) = **25 slots**. If you need more, the RX pin (GPIO3) can be a 6th button per pod, for 30.
+- **Pods:** 5 D1 minis × **4 buttons** (D1, D2, D5, D6, using `INPUT_PULLUP`, with D7 left spare) = **20 slots** now. If things go well, add 3 more D1 minis (`POD_ID` 6–8) for **8 pods × 4 buttons = 32 slots** with zero receiver, bridge, or Godot code changes.
 - **Owned hardware:** 6× AITRIP/Wemos D1 mini (ESP8266, CH340 USB), 1× Elegoo Uno R3, 1× Uno with an unknown USB chip.
-- **Wired fallback / expansion:** an Uno as a wired serial hub (~18 usable pins: D2–D13, A0–A5) feeding the **same** Python bridge. It's a spare path to 32 players or a backup if the radio is flaky. The Unos can't receive ESP-NOW because they have no radio.
-- **Team games:** 5-button pods don't split evenly into teams of 4, so the game forms teams from slots rather than by pod.
+- **Wired fallback / expansion:** an Uno as a wired serial hub (up to 16 buttons in 4-button groups: D2–D13, A0–A3) feeding the **same** Python bridge. It's a backup if the radio is flaky. The Unos can't receive ESP-NOW because they have no radio.
+- **Team games:** 4-button pods map cleanly onto teams of 4 (and the game can still form teams from arbitrary slots when needed).
+- **Dev vs. party OS:** game development (and optionally controller testing) can happen on macOS while party day runs on Windows. Keep the same Godot 4.x version on both machines and test the exported Windows build on the party PC ahead of time.
 - **Status of other sections:** Section 2c details still apply (packet format, heartbeat, failsafe, fixed channel, power-bank caveat). Sections 2, 2b and 3 (Pico/GP2040-CE, macro pads) are now **alternatives only**. Their BOM is not needed except buttons, wire, enclosures, power banks and soldering tools.
 
 ---
@@ -203,8 +204,9 @@ ESP-NOW is good enough for the runner, micro games and team games. For the rhyth
 
 ### Project layout (to create in `/home/sloh/projects/one-button-games/game/`)
 - `autoload/button_hub.gd`: the hardware abstraction.
-  - **Primary source (the chosen hardware):** UDP packets from the Python bridge, each `{pod_id, seq, button bits}`. It maps `(pod, button)` to a slot, drops stale sequence numbers, and releases all of a pod's buttons when the pod is silent for 250 ms or more.
-  - Handles `InputEventJoypadButton`, `InputEventJoypadMotion` (triggers, with hysteresis) and `InputEventKey` (dev mode: 32 keys across 1–0, Q–P, A–L, Z–/).
+  - **Primary source (the chosen hardware):** UDP packets from the Python bridge on `127.0.0.1:4242`, each `{pod_id, seq, button bits}`. It maps `(pod - 1) * 4 + bit` to a slot (`0–19` for 5 pods, `0–31` for 8 pods), drops stale sequence numbers, and releases all of a pod's UDP buttons when the pod is silent for 250 ms or more.
+  - **Simultaneous keyboard debug mode:** also handles `InputEventKey` (32 keys across 1–0, Q–P, A–L, Z–/, ignoring `event.is_echo()`), tracking held state separately from UDP (`udp_held[slot] or key_held[slot]`) so you can test with real buttons, `bridge.py --fake`, and keyboard keys interchangeably without a UDP timeout cancelling held keys.
+  - Optional fallback support for `InputEventJoypadButton` / `InputEventJoypadMotion` (triggers, with hysteresis) if ever needed.
   - Maps each input to a slot 0–31 through a small table: `{board_index, control} -> slot`.
   - Tracks the host device id and excludes it from slots.
   - Handles `Input.joy_connection_changed`, and re-runs board/host identification when a device reconnects.
@@ -244,7 +246,7 @@ ESP-NOW is good enough for the runner, micro games and team games. For the rhyth
 - **Day 0–1:** Order everything. Install Godot. Do the Dodge the Creeps tutorial.
 - **Week 1:**
   - SW: project skeleton, `ButtonHub` (keyboard mode), `Players` + bots, button tester, join screen, Mass Runner prototype.
-  - HW: flash the receiver D1 mini and 2 pods with ESP-NOW sketches, wire buttons on a breadboard, and run the Python bridge into the button tester. **This is the go/no-go spike: hold all 10 buttons at once, then check that every tile stays lit, nothing sticks, and delay is low. Run 30 minutes with phones nearby and look for dropouts. Also test the power-bank auto-off.** If it fails, fall back to the Uno wired hub. Do a soldering practice session (D1 mini headers).
+  - HW: flash the receiver D1 mini and 2 pods with ESP-NOW sketches, wire buttons on a breadboard, and run the Python bridge into the button tester. **This is the go/no-go spike: hold all 8 buttons at once, then check that every tile stays lit, nothing sticks, and delay is low. Run 30 minutes with phones nearby and look for dropouts. Also test the power-bank auto-off.** If it fails, fall back to the Uno wired hub. Do a soldering practice session (D1 mini headers).
 - **Week 2:**
   - HW: build all 32+ pucks and the hub box, testing each with the multimeter and then the tester.
   - SW: game flow/menu/scoreboard, 2 micro games, Mass Runner polish.
