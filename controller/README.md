@@ -22,11 +22,37 @@ The full plan, wiring tutorial and milestones are in
 
 ## Where things run
 Everything here (Arduino IDE 2, `bridge.py`, `pytest`) runs natively on **both macOS and Windows**.
-- **Party PC (Windows):** run Arduino IDE 2 and `bridge.py` with Windows Python. (If you edit via WSL, open sketches from `\\wsl.localhost\<distro>\...\controller\firmware\` because WSL can't see USB devices by default.)
+- **Party PC (Windows):** run Arduino IDE 2 and `bridge.py` with Windows Python. The repo lives on the Windows drive (`C:\Users\sloh\Documents\projects\one-button-games`) so these tools open it directly. Arduino IDE 2 can't reliably open sketches from `\\wsl.localhost\...` paths, and WSL can't see USB devices by default. From WSL, work in the same folder via `/mnt/c/Users/sloh/Documents/projects/one-button-games` (or the `~/projects/one-button-games` symlink).
 - **Mac dev:** everything runs natively in this repo — use `python3` in a `.venv` for `bridge.py` / `pytest`, and `/dev/cu.usbserial-*` if plugging a board directly into the Mac.
 
 ## Flashing a board
-Filled in at M1.
+**One-time setup (Windows or Mac):**
+1. Install **Arduino IDE 2**.
+2. *File → Preferences* (Mac: *Arduino IDE → Settings*) → **Additional boards manager URLs**, add:
+   `https://arduino.esp8266.com/stable/package_esp8266com_index.json`
+3. *Tools → Board → Boards Manager*, search **esp8266**, install it.
+
+**Each board:**
+1. Plug in the D1 mini with a **data** USB cable.
+   - **Windows:** Device Manager → *Ports* shows **USB-SERIAL CH340 (COMx)**.
+   - **Mac:** *Tools → Port* shows `/dev/cu.usbserial-*`.
+   - Nothing shows up? Try another cable first (most cables are charge-only), then install the WCH CH340/CH34x driver.
+2. Open the sketch, e.g. `firmware/hello_board/hello_board.ino`.
+3. *Tools → Board → esp8266 →* **LOLIN(WEMOS) D1 R2 & mini**, and pick the port.
+4. Click **Upload** (→ arrow). It ends with `Hard resetting via RTS pin...`.
+5. *Tools → Serial Monitor*, set **115200 baud**.
+
+**M1 check (`hello_board`):** the blue LED blinks once a second and the Serial Monitor shows
+```
+# hello_board ready
+# MAC 48:3F:DA:12:34:56  uptime 3 s
+```
+Some garbage characters right after reset are normal. Put a sticker (B1–B6) on the board and
+copy its MAC into [`boards.md`](boards.md). Repeat for every board; any board that won't
+upload or print after trying two cables is marked `broken`.
+
+**Upload fails (`Failed to connect` / `Timed out`)?** Close the Serial Monitor in any other
+window, re-select the port, and try again. Still failing: try another USB port or cable.
 
 ## Running the bridge
 Filled in at M5.

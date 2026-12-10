@@ -52,7 +52,7 @@ Everything in this repo — Arduino sketches, `bridge.py`, `pytest`, and Godot �
 
 - **Developing on Mac, running on Windows on party day works cleanly.** Firmware flashed from either OS behaves identically; `bridge.py` finds the CH340 receiver by USB ID (`1A86:7523`) on both macOS (`/dev/cu.usbserial-*`) and Windows (`COMx`); UDP on `127.0.0.1:4242` is identical on both.
 - **Split workflow works too:** you can do the controller milestones on Windows (with Arduino IDE 2 + Windows Python) and do all Godot game development on your Mac using keyboard debug mode and `bridge.py --fake 5` (or `--fake 8`), or plug the receiver into your Mac whenever you want to test real buttons there.
-- **If you also use WSL on Windows:** USB devices don't show up inside WSL by default, so run Arduino IDE 2 and `bridge.py` with Windows Python (opening files via `\\wsl.localhost\<distro>\...` if your repo lives in WSL). On macOS there is no WSL split — everything runs natively in the same repo.
+- **If you also use WSL on Windows:** USB devices don't show up inside WSL by default, so run Arduino IDE 2, `bridge.py` (Windows Python) and Godot on Windows, and **keep the repo on the Windows drive** (e.g. `C:\Users\<you>\Documents\projects\one-button-games`). Edit from WSL through `/mnt/c/...` (a symlink from `~/projects` is handy). Don't keep the repo inside WSL: Arduino IDE 2 can't reliably open sketches from `\\wsl.localhost\...` paths, and Windows Godot is slow and misses file changes there. On macOS there is no WSL split — everything runs natively in the same repo.
 - **Keep the same Godot 4.x version** on both Mac and Windows so project files don't churn in git, and test the exported Windows build + `run_bridge.bat` on the party PC before party day (M10).
 
 ---
