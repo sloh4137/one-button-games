@@ -1,23 +1,31 @@
 """bridge.py: reads button packets from the USB receiver (see plans/controller-plan.md).
 
-Milestone 5: find the receiver, parse its serial lines, track each pod, and
-show a live table with --monitor. (M6 adds UDP forwarding to Godot, automatic
-reconnect, and --fake pods.)
+Finds the receiver, parses its serial lines, drops burst repeats and stale
+packets, and sends each new pod state to Godot as UDP JSON on 127.0.0.1:4242.
+If the receiver is unplugged it keeps retrying every second.
 
-    py bridge.py --monitor              # Windows
-    python3 bridge.py --monitor         # Mac
+    py bridge.py --monitor              # Windows (Mac: python3 bridge.py ...)
     py bridge.py --port COM5 --monitor  # choose the port by hand
+    py bridge.py --fake 5 --monitor     # 5 invented pods, no hardware needed
 
 Serial lines from the receiver (115200 baud, one per line):
     S <pod> <seq> <buttons>     a pod packet, e.g. "S 1 1042 5"
     R <uptime_ms> <packets>     receiver heartbeat, once a second
     # anything                  log line
 Anything else (boot garbage, half lines) is ignored on purpose.
+
+UDP messages to Godot (one JSON object per datagram):
+    {"t":"pod","pod":1,"seq":1042,"buttons":5}          every new pod packet
+    {"t":"status","receiver_ok":true,"pods":{"1":{"age_ms":12,"loss":0.004}}}
+                                                        every 250 ms
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import random
+import socket
 import sys
 import time
 from collections import deque
@@ -30,6 +38,7 @@ CH340_PID = 0x7523
 POD_TIMEOUT_S = 0.25      # Godot releases a silent pod's buttons after this; we flag it
 REBOOT_SILENCE_S = 1.0    # silent this long, then a lower seq = the pod restarted
 REBOOT_STALE_RUN = 4      # this many stale packets in a row = the pod restarted
+MAX_SEQ_JUMP = 500        # a bigger jump forward (15 s of packets) = the pod restarted
 LOSS_WINDOW_S = 10.0      # "recent loss" covers this many seconds
 RECEIVER_TIMEOUT_S = 2.5  # no R line for this long = receiver not OK
 
@@ -119,8 +128,15 @@ class PodTracker:
             if d == 0:
                 self.last_seen = now
                 return DUPLICATE
-            if d > 0:
-                kind, gap = NEW, d - 1
+            if d > MAX_SEQ_JUMP:
+                # Can't be real: a restarted pod whose low seq looks "ahead"
+                # because of wraparound.
+                kind, gap = REBOOT, 0
+                self.reboots += 1
+            elif d > 0:
+                # After a long silence (out of range, receiver unplugged) the gap
+                # isn't radio loss we can measure, so just pick up from here.
+                kind, gap = NEW, (d - 1 if silent_for <= REBOOT_SILENCE_S else 0)
             else:
                 self.stale_run += 1
                 if silent_for > REBOOT_SILENCE_S or self.stale_run >= REBOOT_STALE_RUN:
@@ -220,9 +236,15 @@ def fmt_age(seconds: float) -> str:
     return f"{seconds:5.1f} s"
 
 
-def render_table(state: BridgeState, now: float, port: str) -> str:
-    lines = [f"One Button bridge, monitor   port {port}   (Ctrl+C to quit)", ""]
-    if state.receiver_last_beat is None:
+def render_table(state: BridgeState, now: float, source: str,
+                 udp: str = "", connected: bool = True) -> str:
+    lines = [f"One Button bridge   {source}   (Ctrl+C to quit)"]
+    if udp:
+        lines.append(udp)
+    lines.append("")
+    if not connected:
+        lines.append("Receiver: NOT CONNECTED, retrying every second. Plug it in (data cable).")
+    elif state.receiver_last_beat is None:
         lines.append("Receiver: waiting for its first heartbeat (R line)...")
     else:
         status = "OK" if state.receiver_ok(now) else "NO HEARTBEAT"
@@ -291,6 +313,201 @@ def open_serial(port: str):
 
 
 # ---------------------------------------------------------------------------
+# Sources: where serial lines come from
+# ---------------------------------------------------------------------------
+
+class SerialSource:
+    """The real receiver. Reconnects by itself: unplugging it is not fatal."""
+
+    RETRY_S = 1.0
+
+    def __init__(self, port: str | None = None, finder=None, opener=None, log=print):
+        self.fixed_port = port
+        self.finder = finder or find_receiver_port
+        self.opener = opener or open_serial
+        self.log = log
+        self.ser = None
+        self.port = port
+        self.next_try = 0.0
+        self.problem = ""  # last reason we're not connected, logged once
+        self.connects = 0
+
+    @property
+    def connected(self) -> bool:
+        return self.ser is not None
+
+    def label(self) -> str:
+        if self.connected:
+            return f"receiver on {self.port}"
+        return f"receiver: {self.problem or 'connecting...'}"
+
+    def _not_connected(self, why: str, now: float) -> None:
+        self.next_try = now + self.RETRY_S
+        if why != self.problem:
+            self.problem = why
+            self.log(f"{why} (retrying every second)")
+
+    def _try_open(self, now: float) -> None:
+        port = self.fixed_port
+        if port is None:
+            port, _ = self.finder()
+            if port is None:
+                self._not_connected("receiver not found: is it plugged in with a data cable?", now)
+                return
+        try:
+            self.ser = self.opener(port)
+        except OSError as e:  # serial.SerialException is an OSError
+            text = str(e)
+            busy = any(w in text.lower() for w in ("denied", "busy", "permission"))
+            hint = " Close the Arduino Serial Monitor (or another bridge)." if busy else ""
+            self._not_connected(f"couldn't open {port}: {text}.{hint}", now)
+            return
+        self.port = port
+        self.problem = ""
+        self.connects += 1
+        self.log(f"connected to the receiver on {port}"
+                 + (" (reconnected)" if self.connects > 1 else ""))
+
+    def read_lines(self, now: float) -> list[bytes]:
+        """At most one line; waits up to ~50 ms so the main loop doesn't spin."""
+        if self.ser is None:
+            if now < self.next_try:
+                time.sleep(min(0.05, self.next_try - now))
+                return []
+            self._try_open(now)
+            if self.ser is None:
+                return []
+        try:
+            raw = self.ser.readline()  # b"" after the 50 ms timeout
+        except OSError as e:
+            try:
+                self.ser.close()
+            except OSError:
+                pass
+            self.ser = None
+            self._not_connected(f"lost the receiver on {self.port}: {e}", now)
+            return []
+        return [raw] if raw else []
+
+    def close(self) -> None:
+        if self.ser is not None:
+            self.ser.close()
+            self.ser = None
+
+
+class FakePod:
+    def __init__(self, pod: int, rng: random.Random, now: float):
+        self.pod = pod
+        self.seq = rng.randrange(0x10000)  # like a real pod, start anywhere
+        self.buttons = 0
+        self.next_toggle = [now + rng.uniform(0.2, 2.0) for _ in range(NUM_BUTTONS)]
+        self.next_heartbeat = now
+
+
+class FakeReceiver:
+    """Invents N pods that press and hold random buttons, and prints the same
+    S/R lines as the real receiver (bursts of 3, 30 ms heartbeats), so the rest
+    of the bridge can't tell the difference."""
+
+    HEARTBEAT_S = 0.03
+    connected = True
+
+    def __init__(self, n_pods: int, seed: int | None = None, now: float | None = None):
+        self.rng = random.Random(seed)
+        now = time.monotonic() if now is None else now
+        self.start = now
+        self.pods = [FakePod(i + 1, self.rng, now) for i in range(n_pods)]
+        self.packets = 0
+        self.next_beat = now
+
+    def label(self) -> str:
+        return f"FAKE: {len(self.pods)} pods ({4 * len(self.pods)} players), no hardware"
+
+    def poll(self, now: float) -> list[bytes]:
+        """All lines due at time 'now'."""
+        out = []
+        for p in self.pods:
+            changed = False
+            for i in range(NUM_BUTTONS):
+                if now >= p.next_toggle[i]:
+                    p.buttons ^= 1 << i
+                    changed = True
+                    held = p.buttons & (1 << i)
+                    p.next_toggle[i] = now + (self.rng.uniform(0.1, 1.5) if held
+                                              else self.rng.uniform(0.3, 3.0))
+            if changed:
+                copies = 3
+            elif now >= p.next_heartbeat:
+                copies = 1
+            else:
+                continue
+            p.seq = (p.seq + 1) & 0xFFFF
+            p.next_heartbeat = now + self.HEARTBEAT_S
+            line = f"S {p.pod} {p.seq} {p.buttons}".encode()
+            out.extend([line] * copies)
+            self.packets += copies
+        if now >= self.next_beat:
+            out.append(f"R {int((now - self.start) * 1000)} {self.packets}".encode())
+            self.next_beat = now + 1.0
+        return out
+
+    def read_lines(self, now: float) -> list[bytes]:
+        lines = self.poll(now)
+        if not lines:
+            time.sleep(0.002)
+        return lines
+
+    def close(self) -> None:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# UDP to Godot
+# ---------------------------------------------------------------------------
+
+STATUS_INTERVAL_S = 0.25
+
+
+def pod_message(pkt: PodPacket) -> dict:
+    return {"t": "pod", "pod": pkt.pod, "seq": pkt.seq, "buttons": pkt.buttons}
+
+
+def status_message(state: BridgeState, now: float, connected: bool) -> dict:
+    pods = {}
+    for pod_id in sorted(state.pods):
+        t = state.pods[pod_id]
+        loss = t.recent_loss(now)
+        pods[str(pod_id)] = {"age_ms": int(t.age(now) * 1000),
+                             "loss": round(loss, 4) if loss is not None else 0.0}
+    return {"t": "status", "receiver_ok": connected and state.receiver_ok(now), "pods": pods}
+
+
+class UdpOut:
+    """Fire-and-forget JSON datagrams. Nothing listening is fine: they're dropped."""
+
+    def __init__(self, host: str = "127.0.0.1", port: int = 4242):
+        self.addr = (host, port)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sent = 0
+        self.errors = 0
+
+    def send(self, msg: dict) -> None:
+        data = json.dumps(msg, separators=(",", ":")).encode()
+        try:
+            self.sock.sendto(data, self.addr)
+            self.sent += 1
+        except OSError:
+            self.errors += 1
+
+    def label(self) -> str:
+        err = f", {self.errors} send errors" if self.errors else ""
+        return f"UDP -> {self.addr[0]}:{self.addr[1]}   {self.sent} messages sent{err}"
+
+    def close(self) -> None:
+        self.sock.close()
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -319,38 +536,28 @@ def frame(text: str, first: bool) -> str:
 
 
 def run(args: argparse.Namespace) -> int:
-    import serial
+    # In monitor mode the table shows connection problems; printing would scroll it.
+    log = (lambda msg: None) if args.monitor else (lambda msg: print(f"[bridge] {msg}"))
 
-    port = args.port
-    if port is None:
-        port, descriptions = find_receiver_port()
-        if port is None:
-            print("Couldn't find the receiver (a CH340 USB-serial device, ID 1A86:7523).")
-            print("Is it plugged in with a data cable? Ports seen:" if descriptions else
-                  "No serial ports at all. Is it plugged in with a data cable?")
-            for d in descriptions:
-                print("   ", d)
-            print("Or choose one by hand: --port COM5  /  --port /dev/cu.usbserial-XXXX")
-            return 1
+    if args.fake:
+        source = FakeReceiver(args.fake)
+    else:
+        source = SerialSource(args.port, log=log)
+    udp = UdpOut(args.udp_host, args.udp_port)
 
-    try:
-        ser = open_serial(port)
-    except serial.SerialException as e:
-        print(f"Couldn't open {port}: {e}")
-        print("If it says busy or access denied: close the Arduino Serial Monitor or any other bridge.")
-        return 1
-
-    print(f"Reading the receiver on {port} at {BAUD} baud. Ctrl+C to quit.")
+    print(f"{source.label()}; sending to Godot at {args.udp_host}:{args.udp_port}. Ctrl+C to quit.")
     state = BridgeState()
     shown: dict[int, int] = {}  # log mode: last buttons printed per pod
-    next_draw = time.monotonic()
+    next_status = next_draw = time.monotonic()
     first_draw = True
     try:
         while True:
-            raw = ser.readline()  # returns b"" after the 50 ms timeout
+            lines = source.read_lines(time.monotonic())
             now = time.monotonic()
-            if raw:
+            for raw in lines:
                 rec, kind = state.handle_line(raw, now)
+                if kind in (FIRST, NEW, REBOOT):
+                    udp.send(pod_message(rec))
                 if args.raw:
                     print(raw.decode("ascii", "replace").rstrip())
                 elif not args.monitor and kind in (FIRST, NEW, REBOOT):
@@ -359,27 +566,32 @@ def run(args: argparse.Namespace) -> int:
                         shown[rec.pod] = rec.buttons
                         note = {FIRST: "  (first packet)", REBOOT: "  (pod restarted)"}.get(kind, "")
                         print(f"pod {rec.pod}: {held_names(rec.buttons):<14} bits={rec.buttons:<2} seq={rec.seq}{note}")
+            if now >= next_status:
+                next_status = now + STATUS_INTERVAL_S
+                udp.send(status_message(state, now, source.connected))
             if args.monitor and now >= next_draw:
                 next_draw = now + MONITOR_REFRESH_S
-                sys.stdout.write(frame(render_table(state, now, port), first_draw))
-                first_draw = False
+                table = render_table(state, now, source.label(), udp.label(), source.connected)
+                sys.stdout.write(frame(table, first_draw))
                 sys.stdout.flush()
-    except serial.SerialException as e:
-        print(f"\nLost the receiver on {port}: {e}")
-        print("Plug it back in and start the bridge again (M6 makes this automatic).")
-        return 1
+                first_draw = False
     except KeyboardInterrupt:
         print("\nBye.")
         return 0
     finally:
-        ser.close()
+        source.close()
+        udp.close()
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Read the One Button receiver over USB serial.")
+    parser = argparse.ArgumentParser(description="Pass One Button pod presses from the USB receiver to Godot.")
     parser.add_argument("--port", help="serial port, e.g. COM5 or /dev/cu.usbserial-1410 (default: find the CH340)")
     parser.add_argument("--monitor", action="store_true", help="show a live table of pods, refreshed 10 times a second")
     parser.add_argument("--raw", action="store_true", help="print every serial line exactly as received")
+    parser.add_argument("--fake", type=int, metavar="N", choices=range(1, 9),
+                        help="no hardware: invent N pods (1-8) pressing random buttons")
+    parser.add_argument("--udp-host", default="127.0.0.1", help="where Godot listens (default 127.0.0.1)")
+    parser.add_argument("--udp-port", type=int, default=4242, help="Godot's UDP port (default 4242)")
     parser.add_argument("--list-ports", action="store_true", help="list serial ports and exit")
     args = parser.parse_args(argv)
 

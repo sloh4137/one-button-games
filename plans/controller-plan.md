@@ -180,7 +180,7 @@ The Uno fallback hub (M11) prints the same `S` lines, with pod IDs 10+, so the b
 **Slot mapping (in Godot):** `slot = (pod - 1) * 4 + bit`. Pod 1 = slots 0–3, pod 5 = slots 16–19, and if expanded to 8 pods, pod 8 = slots 28–31 (32 players total, fitting teams of 4 cleanly).
 
 **Who does what:**
-- The **bridge** drops duplicate and stale packets (by `seq`), so each burst arrives in Godot once. It also measures packet loss from gaps in `seq`. If a pod goes silent for over 1 s and then sends a low `seq`, or sends 4 low `seq`s in a row (a quick reboot with no real silence), the bridge treats it as a reboot and accepts it.
+- The **bridge** drops duplicate and stale packets (by `seq`), so each burst arrives in Godot once. It also measures packet loss from gaps in `seq`. If a pod goes silent for over 1 s and then sends a low `seq`, or sends 4 low `seq`s in a row (a quick reboot with no real silence), or jumps more than 500 ahead (a restart that looks "ahead" through wraparound), the bridge treats it as a reboot and accepts it. A gap after more than 1 s of silence (pod out of range, receiver unplugged) isn't counted as loss: the bridge just picks up from the new `seq`.
 - **Godot's `ButtonHub`** owns the safety rule: a pod silent for **250 ms or more** has all its buttons released. Godot must do this itself, because if the bridge crashes, nothing would release the buttons.
 
 ---

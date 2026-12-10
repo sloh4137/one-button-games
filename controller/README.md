@@ -127,8 +127,9 @@ Troubleshooting:
 window, re-select the port, and try again. Still failing: try another USB port or cable.
 
 ## Running the bridge
-`bridge/bridge.py` reads the receiver over USB and (from M6) passes presses to Godot.
-It finds the receiver by itself (CH340 chip, USB ID `1A86:7523`).
+`bridge/bridge.py` reads the receiver over USB and passes presses to Godot as UDP JSON on
+`127.0.0.1:4242`. It finds the receiver by itself (CH340 chip, USB ID `1A86:7523`), and if
+the receiver is unplugged it keeps retrying every second: just plug it back in.
 
 **One-time setup**
 - **Windows:** install Python 3 from [python.org](https://www.python.org/downloads/) (keep
@@ -148,6 +149,10 @@ Monitor first**: only one program can use the port at a time.
 | `py bridge.py --raw` | Every serial line exactly as received |
 | `py bridge.py --list-ports` | All serial ports, and which one is the receiver |
 | `py bridge.py --port COM5 --monitor` | Choose the port by hand (Mac: `/dev/cu.usbserial-...`) |
+| `py bridge.py --fake 5 --monitor` | **No hardware:** 5 invented pods (20 players) pressing random buttons. `--fake 8` = 32 players |
+| `py udp_listen.py` | A stand-in for Godot: prints what the bridge sends (run in a second terminal) |
+
+Every mode sends UDP to Godot; `--udp-port` changes the port. Nothing listening is fine.
 
 ```
 Receiver: OK   up 312 s   10291 packets   last beat  402 ms ago
@@ -160,6 +165,18 @@ Pod  Slots   D1  D2  D5  D6    Last packet   Loss 10s   Loss total   Packets
 - **Loss:** packets that never arrived, from gaps in `seq`. Burst repeats aren't counted.
   `Loss 10s` is the last 10 seconds; `Loss total` is since the bridge started.
 - `restarted Nx` after a pod: it rebooted (power blip or reset). Not counted as loss.
+- `Receiver: NOT CONNECTED`: unplugged or busy port; the bridge reconnects by itself.
+
+**What Godot receives** (one JSON object per UDP packet):
+- every new pod packet, about 33 a second per pod (burst repeats already removed):
+  `{"t":"pod","pod":1,"seq":1042,"buttons":5}`
+- every 250 ms: `{"t":"status","receiver_ok":true,"pods":{"1":{"age_ms":12,"loss":0.004}}}`
+  (`loss` is the last 10 s, 0–1)
+
+`udp_listen.py` shows button changes as player slots (`slot = (pod - 1) * 4 + bit`), a
+`[status]` line each second, and `pod N silent for 250 ms` when Godot would release a pod's
+buttons. `--all` prints every message. Godot and `udp_listen.py` can't both listen on 4242:
+close one first.
 
 **Tests** (no hardware needed, run anywhere incl. WSL): `py -m pytest` / `python3 -m pytest`
 in `controller/bridge`.
@@ -173,8 +190,18 @@ Troubleshooting:
   bridge) that has the port open.
 - **`Receiver: waiting for its first heartbeat` for more than a second or two:** press RST on
   the receiver; if it stays, reflash `receiver.ino`.
-- **Bridge stops with `Lost the receiver`:** the USB cable moved. Plug it back in and start
-  the bridge again (M6 makes this automatic).
+- **`lost the receiver`:** the USB cable moved. Plug it back in; the bridge reconnects.
+
+**M6 check:** two terminals in `controller\bridge`:
+1. `py udp_listen.py` in one, `py bridge.py` in the other, with B1 plugged in and pod 1 on.
+   Presses show in both. The listener's `[status]` line shows `receiver_ok=True` and
+   about 33 pod msgs/s.
+2. Unplug the receiver: the bridge prints `lost the receiver`, the listener shows pod 1
+   silent and `receiver_ok=False`. Plug it back in: `connected ... (reconnected)`, presses
+   flow again without restarting anything.
+3. Unplug the receiver and stop the bridge (Ctrl+C), then `py bridge.py --fake 5`, then
+   `--fake 8`: the listener shows believable presses on pods 1–5 / 1–8.
+4. When you stop the listener it prints `Repeats seen: 0`.
 
 ## Test results
 **M3 (`espnow_hello`, broadcast, channel 1, B1 receiver / B2 sender on a power bank):**

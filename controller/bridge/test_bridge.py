@@ -2,11 +2,17 @@
 
 import pytest
 
+import json
+import socket
+from pathlib import Path
+
 from bridge import (
     DUPLICATE, FIRST, NEW, REBOOT, STALE,
-    BridgeState, PodPacket, PodTracker, ReceiverBeat,
-    button_boxes, parse_line, render_table, seq_diff,
+    BridgeState, FakeReceiver, PodPacket, PodTracker, ReceiverBeat, SerialSource, UdpOut,
+    button_boxes, parse_line, pod_message, render_table, seq_diff, status_message,
 )
+
+FIRMWARE = Path(__file__).resolve().parent.parent / "firmware"
 
 
 # --- parse_line --------------------------------------------------------------
@@ -182,3 +188,185 @@ def test_button_boxes():
     assert button_boxes(0) == "□   □   □   □"
     assert button_boxes(15) == "■   ■   ■   ■"
     assert button_boxes(0b1000) == "□   □   □   ■"
+
+
+# --- M6: more tracker rules ------------------------------------------------------
+
+def test_tracker_long_silence_gap_is_not_loss():
+    # Receiver unplugged for 5 s: the pod's seq moved on ~166, but that isn't radio loss.
+    t = PodTracker(1)
+    feed(t, [100, 101])
+    assert t.update(PodPacket(1, 267, 0), 5.0) == NEW
+    assert t.missed == 0
+
+
+def test_tracker_quick_reboot_that_looks_ahead_via_wraparound():
+    # Old seq 40000, pod restarts at 1: 1 is "ahead" of 40000 by 25537 after wraparound.
+    t = PodTracker(1)
+    feed(t, [40000, 40001])
+    assert t.update(PodPacket(1, 1, 0), 0.4) == REBOOT
+    assert t.missed == 0
+    assert t.reboots == 1
+
+
+# --- M6: UDP messages ------------------------------------------------------------
+
+def test_pod_message():
+    assert pod_message(PodPacket(1, 1042, 5)) == {"t": "pod", "pod": 1, "seq": 1042, "buttons": 5}
+
+
+def test_status_message():
+    s = BridgeState()
+    s.handle_line("R 1000 3", 0.0)
+    s.handle_line("S 1 1 0", 0.0)
+    s.handle_line("S 1 3 0", 0.03)     # seq 2 lost
+    s.handle_line("S 2 9 4", 0.0)
+    msg = status_message(s, 0.05, connected=True)
+    assert msg["t"] == "status"
+    assert msg["receiver_ok"] is True
+    assert msg["pods"]["1"] == {"age_ms": 20, "loss": round(1 / 3, 4)}
+    assert msg["pods"]["2"]["age_ms"] == 50
+    assert status_message(s, 0.05, connected=False)["receiver_ok"] is False
+    json.dumps(msg)  # must be plain JSON
+
+
+def test_udp_out_sends_compact_json():
+    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    rx.bind(("127.0.0.1", 0))
+    rx.settimeout(1.0)
+    out = UdpOut("127.0.0.1", rx.getsockname()[1])
+    try:
+        out.send(pod_message(PodPacket(3, 7, 9)))
+        data, _ = rx.recvfrom(2048)
+        assert data == b'{"t":"pod","pod":3,"seq":7,"buttons":9}'
+        assert out.sent == 1
+    finally:
+        out.close()
+        rx.close()
+
+
+def test_udp_out_with_nobody_listening_is_fine():
+    out = UdpOut("127.0.0.1", 9)  # nothing listens on port 9
+    out.send({"t": "status"})
+    out.close()
+
+
+# --- M6: fake pods ----------------------------------------------------------------
+
+def run_fake(n_pods, seconds, step=0.002, seed=1):
+    fake = FakeReceiver(n_pods, seed=seed, now=0.0)
+    state = BridgeState()
+    kinds = []
+    now = 0.0
+    while now < seconds:
+        for line in fake.poll(now):
+            kinds.append(state.handle_line(line, now)[1])
+        now += step
+    return fake, state, kinds, now
+
+
+def test_fake_traffic_looks_like_real_pods():
+    fake, state, kinds, now = run_fake(8, 10.0)
+    assert sorted(state.pods) == list(range(1, 9))
+    for pod in fake.pods:
+        t = state.pods[pod.pod]
+        assert t.buttons == pod.buttons   # bridge agrees with what was "pressed"
+        assert t.missed == 0              # nothing is lost in the fake
+        assert t.age(now) < 0.05          # heartbeats keep coming
+        assert 250 < t.received < 450     # ~33 a second for 10 s, plus changes
+    assert DUPLICATE in kinds             # bursts send repeats...
+    assert state.receiver_ok(now)         # ...and R lines arrive
+    assert all(k != STALE and k != REBOOT for k in kinds)
+
+
+def test_fake_bursts_share_seq_and_buttons_change():
+    fake = FakeReceiver(1, seed=2, now=0.0)
+    seen_burst = False
+    changes = 0
+    last = 0
+    now = 0.0
+    while now < 5.0:
+        lines = [l for l in fake.poll(now) if l.startswith(b"S")]
+        if len(lines) == 3:
+            assert lines[0] == lines[1] == lines[2]
+            seen_burst = True
+        for l in lines:
+            bits = parse_line(l).buttons
+            changes += bits != last
+            last = bits
+        now += 0.002
+    assert seen_burst
+    assert changes >= 3
+
+
+# --- M6: reconnecting ---------------------------------------------------------
+
+class FakeSerial:
+    def __init__(self, lines):
+        self.lines = list(lines)
+        self.closed = False
+
+    def readline(self):
+        if not self.lines:
+            raise OSError("device unplugged")  # what pyserial raises (SerialException)
+        return self.lines.pop(0)
+
+    def close(self):
+        self.closed = True
+
+
+def test_serial_source_reconnects():
+    plugged = {"port": None}
+    opened = []
+
+    def finder():
+        return plugged["port"], []
+
+    def opener(port):
+        ser = FakeSerial([b"S 1 1 0", b"S 1 2 0"])
+        opened.append(ser)
+        return ser
+
+    logs = []
+    src = SerialSource(finder=finder, opener=opener, log=logs.append)
+    src.next_try = 0.0
+
+    assert src.read_lines(0.0) == []           # not plugged in
+    assert not src.connected
+    assert "not found" in logs[-1]
+
+    plugged["port"] = "COM5"
+    assert src.read_lines(0.5) == []           # too soon to retry
+    assert not src.connected
+    assert src.read_lines(1.0) == [b"S 1 1 0"]  # retried, connected, read
+    assert src.connected and src.port == "COM5"
+    assert src.read_lines(1.1) == [b"S 1 2 0"]
+    assert src.read_lines(1.2) == []           # unplugged mid-read
+    assert not src.connected and opened[0].closed
+    assert "lost the receiver" in logs[-1]
+
+    assert src.read_lines(2.2) == [b"S 1 1 0"]  # plugged back in
+    assert "reconnected" in logs[-1]
+
+
+def test_serial_source_retries_a_busy_port():
+    def opener(port):
+        raise OSError("Access is denied")
+    logs = []
+    src = SerialSource(port="COM5", opener=opener, log=logs.append)
+    src.read_lines(0.0)
+    src.read_lines(1.0)
+    assert not src.connected
+    assert len(logs) == 1                      # same problem logged once, not every second
+    assert "Serial Monitor" in logs[0]
+
+
+# --- M6: firmware copies ----------------------------------------------------------
+
+def test_protocol_h_copies_are_identical():
+    pod = (FIRMWARE / "pod" / "protocol.h").read_bytes()
+    receiver = (FIRMWARE / "receiver" / "protocol.h").read_bytes()
+    assert pod == receiver, (
+        "firmware/pod/protocol.h and firmware/receiver/protocol.h differ. "
+        "Copy the one you changed over the other, then reflash ALL boards."
+    )
