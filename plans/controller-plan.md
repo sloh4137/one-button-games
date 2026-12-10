@@ -180,7 +180,7 @@ The Uno fallback hub (M11) prints the same `S` lines, with pod IDs 10+, so the b
 **Slot mapping (in Godot):** `slot = (pod - 1) * 4 + bit`. Pod 1 = slots 0–3, pod 5 = slots 16–19, and if expanded to 8 pods, pod 8 = slots 28–31 (32 players total, fitting teams of 4 cleanly).
 
 **Who does what:**
-- The **bridge** drops duplicate and stale packets (by `seq`), so each burst arrives in Godot once. It also measures packet loss from gaps in `seq`. If a pod goes silent for over 1 s and then sends a low `seq`, the bridge treats it as a reboot and accepts it.
+- The **bridge** drops duplicate and stale packets (by `seq`), so each burst arrives in Godot once. It also measures packet loss from gaps in `seq`. If a pod goes silent for over 1 s and then sends a low `seq`, or sends 4 low `seq`s in a row (a quick reboot with no real silence), the bridge treats it as a reboot and accepts it.
 - **Godot's `ButtonHub`** owns the safety rule: a pod silent for **250 ms or more** has all its buttons released. Godot must do this itself, because if the bridge crashes, nothing would release the buttons.
 
 ---
@@ -228,7 +228,7 @@ Each milestone lists **files**, **steps** and **done when**. Commit when "done w
 - **Behavior:**
   - Finds the receiver automatically by its CH340 USB ID (`1A86:7523`) with `serial.tools.list_ports` (works on both Windows and macOS). Also accepts `--port COM5` or `--port /dev/cu.usbserial-...` to choose by hand.
   - Parses lines into records; ignores junk.
-  - `--monitor` prints a live table once per second: each pod, its 4 buttons as `■ □ ■ □`, time since the last packet, and packet loss %.
+  - `--monitor` prints a live table, refreshed 10 times a second: each pod, its 4 buttons as `■ □ ■ □`, time since the last packet, and packet loss %.
 - **Tests:** `pytest` covers the line parser (good lines, junk lines, boot garbage) and `seq` wraparound. These run anywhere (Mac, Windows, or WSL) without hardware.
 - **Setup:**
   - **Windows:** `py -m pip install -r requirements.txt`, then `py bridge.py --monitor`.

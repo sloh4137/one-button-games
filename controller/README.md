@@ -127,7 +127,54 @@ Troubleshooting:
 window, re-select the port, and try again. Still failing: try another USB port or cable.
 
 ## Running the bridge
-Filled in at M5.
+`bridge/bridge.py` reads the receiver over USB and (from M6) passes presses to Godot.
+It finds the receiver by itself (CH340 chip, USB ID `1A86:7523`).
+
+**One-time setup**
+- **Windows:** install Python 3 from [python.org](https://www.python.org/downloads/) (keep
+  *py launcher* ticked). The `python` that's already there is only a Microsoft Store shortcut.
+  Then, in the `controller\bridge` folder:
+  `py -m pip install -r requirements.txt`
+- **Mac:** in `controller/bridge`:
+  `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
+
+Run it on the OS the receiver is plugged into (WSL can't see USB). **Close the Arduino Serial
+Monitor first**: only one program can use the port at a time.
+
+| Command (Windows `py`, Mac `python3`) | What it shows |
+|---|---|
+| `py bridge.py --monitor` | Live table, refreshed 10 times a second (below) |
+| `py bridge.py` | One line per button change: `pod 1: D1 D5  bits=5  seq=1042` |
+| `py bridge.py --raw` | Every serial line exactly as received |
+| `py bridge.py --list-ports` | All serial ports, and which one is the receiver |
+| `py bridge.py --port COM5 --monitor` | Choose the port by hand (Mac: `/dev/cu.usbserial-...`) |
+
+```
+Receiver: OK   up 312 s   10291 packets   last beat  402 ms ago
+
+Pod  Slots   D1  D2  D5  D6    Last packet   Loss 10s   Loss total   Packets
+  1  0-3     ■   □   ■   □        12 ms        0.0%       0.4%        9370
+```
+- **Last packet:** a pod sends every 30 ms, so this stays under ~40 ms. Over 250 ms it shows
+  `SILENT` (Godot will release that pod's buttons).
+- **Loss:** packets that never arrived, from gaps in `seq`. Burst repeats aren't counted.
+  `Loss 10s` is the last 10 seconds; `Loss total` is since the bridge started.
+- `restarted Nx` after a pod: it rebooted (power blip or reset). Not counted as loss.
+
+**Tests** (no hardware needed, run anywhere incl. WSL): `py -m pytest` / `python3 -m pytest`
+in `controller/bridge`.
+
+**M5 check:** `py bridge.py --monitor` with the receiver (B1) plugged in and pod 1 (B2) on.
+Pod 1's row updates as you press buttons, `Last packet` stays small, and the tests pass.
+Troubleshooting:
+- **`Couldn't find the receiver`:** it lists the ports it sees. Try another cable, or pass
+  `--port` by hand.
+- **`Couldn't open COM5 ... access denied`:** close the Arduino Serial Monitor (or another
+  bridge) that has the port open.
+- **`Receiver: waiting for its first heartbeat` for more than a second or two:** press RST on
+  the receiver; if it stays, reflash `receiver.ino`.
+- **Bridge stops with `Lost the receiver`:** the USB cable moved. Plug it back in and start
+  the bridge again (M6 makes this automatic).
 
 ## Test results
 **M3 (`espnow_hello`, broadcast, channel 1, B1 receiver / B2 sender on a power bank):**
