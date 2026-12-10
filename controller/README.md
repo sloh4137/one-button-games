@@ -51,6 +51,25 @@ Some garbage characters right after reset are normal. Put a sticker (B1–B6) on
 copy its MAC into [`boards.md`](boards.md). Repeat for every board; any board that won't
 upload or print after trying two cables is marked `broken`.
 
+**M2 check (`button_test`):** wire one D1 mini with 4 buttons on D1, D2, D5, D6 (each
+button: one leg to the pin, the diagonal leg to G; see the plan, Section 2). Upload
+`firmware/button_test/button_test.ino`. Each push prints exactly one pair:
+```
+D5 pressed
+#   held: D5  bits=4
+D5 released
+#   held: (none)  bits=0
+```
+The blue LED lights while any button is held. Hold all 4: the last `held:` line shows
+`D1 D2 D5 D6  bits=15`. Troubleshooting:
+- **A button never prints:** its wire goes to the wrong row, or you used two legs that are
+  always joined. Move the GND wire to the leg *diagonally* opposite the pin wire.
+- **`warning: Dx reads pressed at startup`:** that pin is wired straight to GND (both
+  wires on the same side of the button), or the button was held during reset.
+- **Several presses print from one push:** a loose jumper. Reseat it; the 5 ms debounce
+  handles normal button bounce.
+- **Board won't boot or upload with buttons wired:** check nothing is on D3, D4 or D8.
+
 **Upload fails (`Failed to connect` / `Timed out`)?** Close the Serial Monitor in any other
 window, re-select the port, and try again. Still failing: try another USB port or cable.
 
