@@ -5,8 +5,8 @@ Fill in the MAC address from the `hello_board` sketch (M1).
 
 | Label | MAC address | Role | Pod ID | Player slots | Notes |
 |---|---|---|---|---|---|
-| B1 | | | | | |
-| B2 | | | | | |
+| B1 | E8:DB:84:9B:AF:72 | receiver | — | — | USB to the PC; no soldering needed |
+| B2 | E8:DB:84:9C:02:A8 | pod | 1 | 0–3 | M2 breadboard |
 | B3 | | | | | |
 | B4 | | | | | |
 | B5 | | | | | |

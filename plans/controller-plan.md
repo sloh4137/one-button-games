@@ -30,8 +30,8 @@ one-button-games/
 │   │   ├── espnow_hello/          # M3: two-board radio test (sender + receiver)
 │   │   ├── pod/                   # M4: the real pod firmware
 │   │   │   ├── pod.ino
-│   │   │   ├── config.h           #   POD_ID and channel, edited before each upload
-│   │   │   └── protocol.h         #   packet format (identical copy in receiver/)
+│   │   │   ├── config.h           #   POD_ID, edited before each upload
+│   │   │   └── protocol.h         #   packet format + Wi-Fi channel (identical copy in receiver/)
 │   │   ├── receiver/              # M4: the real receiver firmware
 │   │   │   ├── receiver.ino
 │   │   │   └── protocol.h
@@ -52,7 +52,7 @@ Everything in this repo — Arduino sketches, `bridge.py`, `pytest`, and Godot �
 
 - **Developing on Mac, running on Windows on party day works cleanly.** Firmware flashed from either OS behaves identically; `bridge.py` finds the CH340 receiver by USB ID (`1A86:7523`) on both macOS (`/dev/cu.usbserial-*`) and Windows (`COMx`); UDP on `127.0.0.1:4242` is identical on both.
 - **Split workflow works too:** you can do the controller milestones on Windows (with Arduino IDE 2 + Windows Python) and do all Godot game development on your Mac using keyboard debug mode and `bridge.py --fake 5` (or `--fake 8`), or plug the receiver into your Mac whenever you want to test real buttons there.
-- **If you also use WSL on Windows:** USB devices don't show up inside WSL by default, so run Arduino IDE 2 and `bridge.py` with Windows Python (opening files via `\\wsl.localhost\<distro>\...` if your repo lives in WSL). On macOS there is no WSL split — everything runs natively in the same repo.
+- **If you also use WSL on Windows:** USB devices don't show up inside WSL by default, so run Arduino IDE 2, `bridge.py` (Windows Python) and Godot on Windows, and **keep the repo on the Windows drive** (e.g. `C:\Users\<you>\Documents\projects\one-button-games`). Edit from WSL through `/mnt/c/...` (a symlink from `~/projects` is handy). Don't keep the repo inside WSL: Arduino IDE 2 can't reliably open sketches from `\\wsl.localhost\...` paths, and Windows Godot is slow and misses file changes there. On macOS there is no WSL split — everything runs natively in the same repo.
 - **Keep the same Godot 4.x version** on both Mac and Windows so project files don't churn in git, and test the exported Windows build + `run_bridge.bat` on the party PC before party day (M10).
 
 ---
@@ -154,13 +154,13 @@ Arcade buttons have a microswitch with 2–3 tabs. Use the **COM** and **NO** (n
 | `version` | `uint8_t` | `1`. Bump it if the format changes. |
 | `pod_id` | `uint8_t` | `1–5` initially (expandable to `1–8` for 32 players; `10+` reserved for Uno fallback), from `config.h` |
 | `buttons` | `uint8_t` | Bit 0 = D1, bit 1 = D2, bit 2 = D5, bit 3 = D6. **1 = pressed.** (Values `0–15`.) |
-| `seq` | `uint16_t` | Counts up on every packet, wraps at 65535 |
+| `seq` | `uint16_t` | Counts up on every new packet (change or heartbeat), wraps at 65535. The 3 copies of a burst share one `seq`. |
 
 - Send **immediately on any change**, repeated 3 times ~2 ms apart (burst).
 - Otherwise send every **30 ms** as a heartbeat, even if nothing changed.
 - **Debounce:** a button must read the same for 5 ms before its change counts.
 - Send to the broadcast address `FF:FF:FF:FF:FF:FF` at first, so you don't have to type MAC addresses. M10 tests switching to unicast (direct to the receiver's MAC), which adds automatic radio retries.
-- Fixed Wi-Fi channel from `config.h` (default 1). Pods and receiver must match.
+- Fixed Wi-Fi channel, `WIFI_CHANNEL` in `protocol.h` (default 1). It lives in the shared file, not `config.h`, so pods and receiver can't drift apart: the M6 identical-copies test catches a mismatch.
 
 ### Serial lines (receiver → bridge), 115200 baud, one per line
 | Line | Meaning |
@@ -180,7 +180,7 @@ The Uno fallback hub (M11) prints the same `S` lines, with pod IDs 10+, so the b
 **Slot mapping (in Godot):** `slot = (pod - 1) * 4 + bit`. Pod 1 = slots 0–3, pod 5 = slots 16–19, and if expanded to 8 pods, pod 8 = slots 28–31 (32 players total, fitting teams of 4 cleanly).
 
 **Who does what:**
-- The **bridge** drops duplicate and stale packets (by `seq`), so each burst arrives in Godot once. It also measures packet loss from gaps in `seq`. If a pod goes silent for over 1 s and then sends a low `seq`, the bridge treats it as a reboot and accepts it.
+- The **bridge** drops duplicate and stale packets (by `seq`), so each burst arrives in Godot once. It also measures packet loss from gaps in `seq`. If a pod goes silent for over 1 s and then sends a low `seq`, or sends 4 low `seq`s in a row (a quick reboot with no real silence), or jumps more than 500 ahead (a restart that looks "ahead" through wraparound), the bridge treats it as a reboot and accepts it. A gap after more than 1 s of silence (pod out of range, receiver unplugged) isn't counted as loss: the bridge just picks up from the new `seq`.
 - **Godot's `ButtonHub`** owns the safety rule: a pod silent for **250 ms or more** has all its buttons released. Godot must do this itself, because if the bridge crashes, nothing would release the buttons.
 
 ---
@@ -228,7 +228,7 @@ Each milestone lists **files**, **steps** and **done when**. Commit when "done w
 - **Behavior:**
   - Finds the receiver automatically by its CH340 USB ID (`1A86:7523`) with `serial.tools.list_ports` (works on both Windows and macOS). Also accepts `--port COM5` or `--port /dev/cu.usbserial-...` to choose by hand.
   - Parses lines into records; ignores junk.
-  - `--monitor` prints a live table once per second: each pod, its 4 buttons as `■ □ ■ □`, time since the last packet, and packet loss %.
+  - `--monitor` prints a live table, refreshed 10 times a second: each pod, its 4 buttons as `■ □ ■ □`, time since the last packet, and packet loss %.
 - **Tests:** `pytest` covers the line parser (good lines, junk lines, boot garbage) and `seq` wraparound. These run anywhere (Mac, Windows, or WSL) without hardware.
 - **Setup:**
   - **Windows:** `py -m pip install -r requirements.txt`, then `py bridge.py --monitor`.
@@ -270,7 +270,7 @@ This is the meeting point with the game plan (main plan, Section 4). The control
 - **Expanding later to 8 pods (32 players):** get 3 more D1 minis (plus a spare), run M1's `hello_board` on them, add them to `boards.md`, and flash them with `POD_ID` 6, 7, and 8. The receiver, `bridge.py`, and Godot need **zero code changes** — slots 20–31 light up automatically.
 
 ### M10: Hardening for party day
-- **Channel choice:** at the venue (or at home as a stand-in), use a phone Wi-Fi analyzer app to find the quietest of channels 1, 6 and 11. Make the channel easy to change (one line in each `config.h`).
+- **Channel choice:** at the venue (or at home as a stand-in), use a phone Wi-Fi analyzer app to find the quietest of channels 1, 6 and 11. Change it in one line (`WIFI_CHANNEL` in `protocol.h`), copy the file to the other folder, and reflash all boards.
 - **Unicast test:** put the receiver's MAC (from `boards.md`) in `config.h` and send to it directly instead of broadcasting. Compare packet loss in a 10-minute run. Keep whichever is better.
 - **Pod status:** the bridge `status` message drives a green/red dot per pod in the button tester.
 - **`run_bridge.bat` + Windows rehearsal:** double-click on the Windows party PC to start the bridge (stays open and shows the monitor table), and run the exported Windows Godot build alongside it to verify serial port detection, UDP loopback, host controller, audio latency, and display scaling on the actual party machine.
