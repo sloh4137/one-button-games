@@ -30,8 +30,8 @@ one-button-games/
 │   │   ├── espnow_hello/          # M3: two-board radio test (sender + receiver)
 │   │   ├── pod/                   # M4: the real pod firmware
 │   │   │   ├── pod.ino
-│   │   │   ├── config.h           #   POD_ID and channel, edited before each upload
-│   │   │   └── protocol.h         #   packet format (identical copy in receiver/)
+│   │   │   ├── config.h           #   POD_ID, edited before each upload
+│   │   │   └── protocol.h         #   packet format + Wi-Fi channel (identical copy in receiver/)
 │   │   ├── receiver/              # M4: the real receiver firmware
 │   │   │   ├── receiver.ino
 │   │   │   └── protocol.h
@@ -154,13 +154,13 @@ Arcade buttons have a microswitch with 2–3 tabs. Use the **COM** and **NO** (n
 | `version` | `uint8_t` | `1`. Bump it if the format changes. |
 | `pod_id` | `uint8_t` | `1–5` initially (expandable to `1–8` for 32 players; `10+` reserved for Uno fallback), from `config.h` |
 | `buttons` | `uint8_t` | Bit 0 = D1, bit 1 = D2, bit 2 = D5, bit 3 = D6. **1 = pressed.** (Values `0–15`.) |
-| `seq` | `uint16_t` | Counts up on every packet, wraps at 65535 |
+| `seq` | `uint16_t` | Counts up on every new packet (change or heartbeat), wraps at 65535. The 3 copies of a burst share one `seq`. |
 
 - Send **immediately on any change**, repeated 3 times ~2 ms apart (burst).
 - Otherwise send every **30 ms** as a heartbeat, even if nothing changed.
 - **Debounce:** a button must read the same for 5 ms before its change counts.
 - Send to the broadcast address `FF:FF:FF:FF:FF:FF` at first, so you don't have to type MAC addresses. M10 tests switching to unicast (direct to the receiver's MAC), which adds automatic radio retries.
-- Fixed Wi-Fi channel from `config.h` (default 1). Pods and receiver must match.
+- Fixed Wi-Fi channel, `WIFI_CHANNEL` in `protocol.h` (default 1). It lives in the shared file, not `config.h`, so pods and receiver can't drift apart: the M6 identical-copies test catches a mismatch.
 
 ### Serial lines (receiver → bridge), 115200 baud, one per line
 | Line | Meaning |
@@ -270,7 +270,7 @@ This is the meeting point with the game plan (main plan, Section 4). The control
 - **Expanding later to 8 pods (32 players):** get 3 more D1 minis (plus a spare), run M1's `hello_board` on them, add them to `boards.md`, and flash them with `POD_ID` 6, 7, and 8. The receiver, `bridge.py`, and Godot need **zero code changes** — slots 20–31 light up automatically.
 
 ### M10: Hardening for party day
-- **Channel choice:** at the venue (or at home as a stand-in), use a phone Wi-Fi analyzer app to find the quietest of channels 1, 6 and 11. Make the channel easy to change (one line in each `config.h`).
+- **Channel choice:** at the venue (or at home as a stand-in), use a phone Wi-Fi analyzer app to find the quietest of channels 1, 6 and 11. Change it in one line (`WIFI_CHANNEL` in `protocol.h`), copy the file to the other folder, and reflash all boards.
 - **Unicast test:** put the receiver's MAC (from `boards.md`) in `config.h` and send to it directly instead of broadcasting. Compare packet loss in a 10-minute run. Keep whichever is better.
 - **Pod status:** the bridge `status` message drives a green/red dot per pod in the button tester.
 - **`run_bridge.bat` + Windows rehearsal:** double-click on the Windows party PC to start the bridge (stays open and shows the monitor table), and run the exported Windows Godot build alongside it to verify serial port detection, UDP loopback, host controller, audio latency, and display scaling on the actual party machine.

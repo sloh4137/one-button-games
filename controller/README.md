@@ -78,9 +78,9 @@ use a bare board). Each half is its own sketch:
    10 times a second; its Serial Monitor shows `# sent 10 ...`, `# sent 20 ...`.
 3. The receiver prints one line per packet and a summary every 5 s:
 ```
-# new sender E8:DB:84:9B:AF:72
-counter 41  from E8:DB:84:9B:AF:72
-counter 42  from E8:DB:84:9B:AF:72
+# new sender E8:DB:84:9C:02:A8
+counter 41  from E8:DB:84:9C:02:A8
+counter 42  from E8:DB:84:9C:02:A8
 # last 5 s: got 50, missed 0 (0.0%)   total: got 412, missed 1 (0.2%)
 ```
 4. Unplug the sender from the PC and power it from a power bank or phone charger. Walk it
@@ -95,6 +95,33 @@ Troubleshooting:
 - **`ignored N` in the summary:** another ESP-NOW device nearby. Harmless; it's filtered out.
 - **`counter went backwards`:** the sender restarted (reset or power blip). Normal if you
   just replugged it.
+
+**M4 check (`pod` + `receiver`):** the real firmware. Use the M2 breadboard (4 buttons on
+D1, D2, D5, D6) for the pod.
+1. Open `firmware/pod/config.h`, check `POD_ID 1`. Upload `firmware/pod/pod.ino` to the
+   breadboard board.
+2. Upload `firmware/receiver/receiver.ino` to the other board. Keep it on USB with the Serial
+   Monitor open. Its blue LED blinks briefly once a second.
+3. With no buttons held you see a steady stream (about 33 a second) plus one `R` line a second:
+```
+# receiver ready, MAC E8:DB:84:9B:AF:72, channel 1, protocol v1
+S 1 1041 0
+S 1 1042 0
+R 61000 2034
+```
+4. Press D1 and D5: the last number becomes `5` (bit 0 = D1 = 1, bit 1 = D2 = 2,
+   bit 2 = D5 = 4, bit 3 = D6 = 8). Each change shows up as 3 identical lines (the burst,
+   same `seq`); the bridge drops the repeats later. The pod's LED flashes on each change.
+5. Unplug the pod: `S` lines stop, `R` lines continue (their packet count stops growing).
+   Plug it back in: `S` lines resume with a low `seq` (the pod restarted).
+
+The Serial Monitor scrolls fast. Untick *Autoscroll* to read it, or wait for M5's table.
+Troubleshooting:
+- **Only `R` lines:** pod not powered, or `protocol.h` differs between the folders (channel or
+  version). The two copies must be identical.
+- **`# ignored N foreign packets`:** another ESP-NOW device (or a board still running
+  `espnow_hello`). Harmless.
+- **`dropped N (queue full)`:** shouldn't happen at this traffic level; the receiver's `loop()` is falling behind and needs a look.
 
 **Upload fails (`Failed to connect` / `Timed out`)?** Close the Serial Monitor in any other
 window, re-select the port, and try again. Still failing: try another USB port or cable.
