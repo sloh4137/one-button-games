@@ -70,6 +70,32 @@ The blue LED lights while any button is held. Hold all 4: the last `held:` line 
   handles normal button bounce.
 - **Board won't boot or upload with buttons wired:** check nothing is on D3, D4 or D8.
 
+**M3 check (`espnow_hello`):** two boards, no buttons needed (unplug the button jumpers or
+use a bare board). Each half is its own sketch:
+1. Flash `firmware/espnow_hello/receiver/receiver.ino` to one board (e.g. B1). Leave it on USB
+   with the Serial Monitor open.
+2. Flash `firmware/espnow_hello/sender/sender.ino` to the other (e.g. B2). Its LED flickers
+   10 times a second; its Serial Monitor shows `# sent 10 ...`, `# sent 20 ...`.
+3. The receiver prints one line per packet and a summary every 5 s:
+```
+# new sender E8:DB:84:9B:AF:72
+counter 41  from E8:DB:84:9B:AF:72
+counter 42  from E8:DB:84:9B:AF:72
+# last 5 s: got 50, missed 0 (0.0%)   total: got 412, missed 1 (0.2%)
+```
+4. Unplug the sender from the PC and power it from a power bank or phone charger. Walk it
+   to the far side of the room, then into the next room. Watch the `missed` numbers.
+
+**Done when** the counters keep coming steadily across the room with few or no gaps
+(about 1% or less in the total). Write the rough loss you saw in the Test results below.
+Troubleshooting:
+- **Receiver prints nothing:** both sketches must use the same `WIFI_CHANNEL` (1). Press
+  RST on the sender, then check its Serial Monitor says `sending 10 packets a second`.
+- **`# no packets for 1 s`:** the sender lost power or went out of range.
+- **`ignored N` in the summary:** another ESP-NOW device nearby. Harmless; it's filtered out.
+- **`counter went backwards`:** the sender restarted (reset or power blip). Normal if you
+  just replugged it.
+
 **Upload fails (`Failed to connect` / `Timed out`)?** Close the Serial Monitor in any other
 window, re-select the port, and try again. Still failing: try another USB port or cable.
 
@@ -77,4 +103,10 @@ window, re-select the port, and try again. Still failing: try another USB port o
 Filled in at M5.
 
 ## Test results
+**M3 (`espnow_hello`, broadcast, channel 1, B1 receiver / B2 sender on a power bank):**
+walking around the room and into the next one, 606 packets sent, 6 missed (1.0%). Steady
+5 s windows with the sender in the room showed 0 missed, so the misses came in short
+bursts while moving. Passes for M3, but it's right at the M8 go limit (~1%), so watch loss
+in the M8 soak test and try unicast and a quieter channel in M10.
+
 Filled in at M8 (latency, packet loss, which power banks stay on).
