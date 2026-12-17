@@ -1,0 +1,41 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="One-Button Party Games"
+run/main_scene="res://scenes/boot/boot.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+
+[autoload]
+
+ButtonHub="*res://autoload/button_hub.gd"
+Sfx="*res://autoload/sfx.gd"
+Players="*res://autoload/players.gd"
+Scoreboard="*res://autoload/scoreboard.gd"
+MinigameRegistry="*res://autoload/minigame_registry.gd"
+GameManager="*res://autoload/game_manager.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[importer_defaults]
+
+texture={
+"mipmaps/generate": true
+}
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=2
