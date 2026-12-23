@@ -1,0 +1,38 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/character.gd" id="1_script"]
+[ext_resource type="SpriteFrames" path="res://art/characters/blob/blob_body.tres" id="2_body"]
+
+[node name="Character" type="Node2D"]
+script = ExtResource("1_script")
+body_frames = ExtResource("2_body")
+hat_frame_offsets = {
+&"idle": [Vector2(0, 0), Vector2(-1.35, 9.5)]
+}
+
+[node name="Visual" type="Node2D" parent="."]
+scale = Vector2(0.5, 0.5)
+
+[node name="BodySprite" type="AnimatedSprite2D" parent="Visual"]
+sprite_frames = ExtResource("2_body")
+animation = &"idle"
+offset = Vector2(0, -208)
+
+[node name="HatAnchor" type="Marker2D" parent="Visual"]
+position = Vector2(0, -320)
+
+[node name="HatSprite" type="Sprite2D" parent="Visual/HatAnchor"]
+offset = Vector2(0, -64)
+
+[node name="NumberLabel" type="Label" parent="."]
+visible = false
+offset_left = -48.0
+offset_top = 8.0
+offset_right = 48.0
+offset_bottom = 44.0
+theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
+theme_override_colors/font_outline_color = Color(1, 1, 1, 0.95)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+vertical_alignment = 1

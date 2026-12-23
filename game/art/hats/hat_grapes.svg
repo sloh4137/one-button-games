@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="256" height="256" viewBox="0 0 256 256" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:affinity="https://www.affinity.studio/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;">
+    <path d="M159.451,151.573L161.608,164.467L173.58,162.055L175.913,156.441L182.296,154.819L204.216,151.266L203.996,144.776L181.811,148.196L172.26,150.565L166.009,147.275L159.451,151.573Z" style="fill:rgb(125,69,27);stroke:black;stroke-width:1.74px;"/>
+    <g id="Leaves">
+        <path d="M168.914,153.547C156.105,141.925 155.665,136.005 155.665,136.005C155.665,136.005 153.85,121.333 156.678,120.392C160.652,119.07 168.061,127.233 171.893,131.9C173.491,133.851 174.477,136.23 174.728,138.739C175.238,143.81 175.966,152.562 175.288,155.422C174.83,157.356 173.01,157.263 168.914,153.547Z" style="fill:rgb(127,176,105);stroke:black;stroke-width:1.74px;"/>
+        <path d="M176.089,154.248C169.809,156.422 171.379,174.948 171.379,174.948C171.379,174.948 178.831,193.126 183.792,191.657C190.307,189.727 186.653,172.273 186.653,172.273C186.653,172.273 183.91,151.542 176.089,154.248Z" style="fill:rgb(127,176,105);stroke:black;stroke-width:1.74px;"/>
+    </g>
+    <g id="Grapes">
+        <g transform="matrix(1.129871,0,0,0.967106,-9.492076,6.480447)">
+            <ellipse cx="83.257" cy="187.008" rx="10.168" ry="9.999" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.66px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-2.993187,-1.271809)">
+            <ellipse cx="109.843" cy="188.39" rx="10.344" ry="8.925" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-2.288894,-1.140231)">
+            <ellipse cx="130.883" cy="188.85" rx="10.036" ry="8.771" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,9.243618,1.403376)">
+            <ellipse cx="152.782" cy="188.105" rx="9.398" ry="8.113" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-39.571582,3.771557)">
+            <ellipse cx="185.597" cy="185.539" rx="9.772" ry="10.679" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-124.040804,-2.148906)">
+            <ellipse cx="221.867" cy="174.29" rx="8.803" ry="9.473" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-97.850483,30.654791)">
+            <ellipse cx="214.935" cy="141.815" rx="10.102" ry="10.284" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-98.202656,50.258082)">
+            <ellipse cx="235.755" cy="122.76" rx="11.114" ry="8.99" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-87.550434,73.194357)">
+            <ellipse cx="244.184" cy="99.495" rx="9.552" ry="9.889" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(0.999482,-0.032178,0.032178,0.999482,-78.899345,19.912898)">
+            <ellipse cx="199.484" cy="143.372" rx="8.165" ry="8.946" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-94.461164,39.381995)">
+            <ellipse cx="202.192" cy="119.581" rx="7.835" ry="8.047" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <g transform="matrix(1,0,0,1,-70.031566,26.225424)">
+            <ellipse cx="226.973" cy="130.917" rx="9.332" ry="9.911" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <ellipse cx="116.27" cy="146.64" rx="7.483" ry="7.96" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        <g transform="matrix(0.99998,0.006293,-0.006293,0.99998,-79.827793,48.828209)">
+            <ellipse cx="220.591" cy="107.345" rx="9.816" ry="9.67" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        </g>
+        <ellipse cx="132.27" cy="141.223" rx="8.869" ry="9.166" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+        <ellipse cx="148.666" cy="139.206" rx="8.759" ry="11.008" style="fill:rgb(68,43,72);stroke:black;stroke-width:1.74px;"/>
+    </g>
+</svg>
