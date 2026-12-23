@@ -3,8 +3,9 @@ extends EditorScript
 ## Rebuilds SpriteFrames (.tres) for every character folder under res://art/characters/.
 ##
 ## Usage in Godot:
-##   1. Drop exported SVG or PNG frames into res://art/characters/<name>/ following:
-##        <name>_<anim>_<frame>.svg  (or .png)   e.g. blob_idle_01.svg, blob_run_02.svg
+##   1. Drop exported SVG or PNG frames into res://art/characters/<name>/<anim>_animation/ following:
+##        <name>_<anim>_<frame>.svg  (or .png)
+##        e.g. idle_animation/blob_idle_01.svg, run_animation/blob_run_02.svg
 ##   2. Open this script in the Godot Script Editor and run:
 ##        File -> Run  (Ctrl+Shift+X on Windows/Linux, Cmd+Shift+X on macOS)
 ##
@@ -67,28 +68,26 @@ func _build_character(char_name: String) -> bool:
 	# anim_name -> Dictionary[int frame_number -> String file_path]
 	var body_by_anim: Dictionary = {}
 
+	# Primary convention: res://art/characters/<name>/<anim>_animation/<name>_<anim>_<frame>.svg/.png
+	var anim_dirs: Array[String] = []
 	dir.list_dir_begin()
-	var file_name: String = dir.get_next()
-	while file_name != "":
-		var is_image: bool = file_name.ends_with(".svg") or file_name.ends_with(".png")
-		if not dir.current_is_dir() and is_image and not file_name.begins_with("."):
-			var m: RegExMatch = body_re.search(file_name)
-			if m != null:
-				var anim: String = m.get_string(1)
-				var frame_num: int = int(m.get_string(2))
-				var ext: String = m.get_string(3)
-				var full_path: String = "%s/%s" % [folder_path, file_name]
-				if not body_by_anim.has(anim):
-					body_by_anim[anim] = {}
-				# Prefer .svg over .png if both exist for the same frame.
-				var existing: String = String(body_by_anim[anim].get(frame_num, ""))
-				if existing == "" or ext == "svg":
-					body_by_anim[anim][frame_num] = full_path
-		file_name = dir.get_next()
+	var entry: String = dir.get_next()
+	while entry != "":
+		if dir.current_is_dir() and not entry.begins_with(".") and entry.ends_with("_animation"):
+			anim_dirs.append(entry)
+		entry = dir.get_next()
 	dir.list_dir_end()
+	anim_dirs.sort()
+
+	for anim_dir: String in anim_dirs:
+		var anim_folder_path: String = "%s/%s" % [folder_path, anim_dir]
+		_scan_frames_in_dir(anim_folder_path, body_re, body_by_anim)
+
+	# Fallback: also pick up any loose frames directly inside <name>/ if not already found.
+	_scan_frames_in_dir(folder_path, body_re, body_by_anim, true)
 
 	if body_by_anim.is_empty():
-		push_warning("build_animations: No matching '<char>_<anim>_<frame>.svg/.png' files in %s" % folder_path)
+		push_warning("build_animations: No matching '<anim>_animation/<char>_<anim>_<frame>.svg/.png' files in %s" % folder_path)
 		return false
 
 	var anim_names: Array[String] = []
@@ -135,6 +134,30 @@ func _build_character(char_name: String) -> bool:
 
 	print("build_animations: Saved %s -> [%s]" % [body_out, ", ".join(summary_parts)])
 	return true
+
+
+func _scan_frames_in_dir(dir_path: String, body_re: RegEx, body_by_anim: Dictionary, only_if_missing: bool = false) -> void:
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var file_name: String = dir.get_next()
+	while file_name != "":
+		var is_image: bool = file_name.ends_with(".svg") or file_name.ends_with(".png")
+		if not dir.current_is_dir() and is_image and not file_name.begins_with("."):
+			var m: RegExMatch = body_re.search(file_name)
+			if m != null:
+				var anim: String = m.get_string(1)
+				var frame_num: int = int(m.get_string(2))
+				var ext: String = m.get_string(3)
+				var full_path: String = "%s/%s" % [dir_path, file_name]
+				if not body_by_anim.has(anim):
+					body_by_anim[anim] = {}
+				var existing: String = String(body_by_anim[anim].get(frame_num, ""))
+				if existing == "" or (not only_if_missing and ext == "svg"):
+					body_by_anim[anim][frame_num] = full_path
+		file_name = dir.get_next()
+	dir.list_dir_end()
 
 
 func _regex_escape(text: String) -> String:

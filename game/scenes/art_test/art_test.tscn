@@ -41,7 +41,7 @@ offset_bottom = 176.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.32, 0.33, 0.38, 1)
 theme_override_font_sizes/font_size = 22
-text = "Re-export art/characters/blob/blob_idle_01.svg, blob_idle_02.svg & art/hats/hat_grapes.svg to update live.  |  F11: Fullscreen"
+text = "Re-export art/characters/blob/idle_animation/blob_idle_*.svg & art/hats/hat_grapes.svg to update live.  |  F11: Fullscreen"
 horizontal_alignment = 1
 
 [node name="LargeGroundLine" type="ColorRect" parent="."]

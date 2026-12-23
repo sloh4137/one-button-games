@@ -1,7 +1,7 @@
 extends Control
 ## G1 Art Pipeline Test: displays 4 tinted copies of character.tscn wearing a
 ## shared pod hat at both join-screen scale and in-game scale.
-## Re-exporting art/characters/blob/blob_idle_*.svg or art/hats/hat_grapes.svg
+## Re-exporting art/characters/blob/idle_animation/blob_idle_*.svg or art/hats/hat_grapes.svg
 ## under the same filename updates this screen automatically on re-import.
 
 const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")

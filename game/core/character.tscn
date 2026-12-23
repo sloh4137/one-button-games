@@ -7,7 +7,8 @@
 script = ExtResource("1_script")
 body_frames = ExtResource("2_body")
 hat_frame_offsets = {
-&"idle": [Vector2(0, 0), Vector2(-1.35, 9.5)]
+&"idle": [Vector2(0, 0), Vector2(-1.35, 9.5)],
+&"run": [Vector2(7.05, -0.04), Vector2(7.84, 3.49), Vector2(5.92, 5.62), Vector2(6.94, -8.34), Vector2(7.05, -0.04), Vector2(6.54, 3.66), Vector2(6.26, 6.8), Vector2(6.82, -10.13)]
 }
 
 [node name="Visual" type="Node2D" parent="."]
