@@ -128,6 +128,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				Sfx.play_winner_jingle()
 			KEY_F2:
 				get_tree().change_scene_to_file("res://scenes/art_test/art_test.tscn")
+				get_viewport().set_input_as_handled()
 			KEY_SPACE:
 				_set_host_log("Space ignored (locked out of ui_accept / host)")
 			KEY_ESCAPE:
@@ -269,7 +270,7 @@ func _build_header() -> Control:
 	pills_hbox.add_child(_voices_label)
 
 	var shortcuts: Label = Label.new()
-	shortcuts.text = "F2: Art Test  |  F3: Debug Overlay  |  F4: Bots  |  F5: Note Mode  |  F6: Scale  |  F7: Jingle  |  F11: Fullscreen"
+	shortcuts.text = "F1: Join Screen  |  F2: Art Test  |  F3: Debug  |  F4: Bots  |  F5: Note Mode  |  F6: Scale  |  F7: Jingle  |  F11: Fullscreen"
 	shortcuts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	shortcuts.add_theme_font_size_override("font_size", 16)
 	shortcuts.add_theme_color_override("font_color", INK_MUTED)

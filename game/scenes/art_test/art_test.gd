@@ -83,3 +83,4 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key_event: InputEventKey = event as InputEventKey
 		if key_event.pressed and not key_event.is_echo() and key_event.physical_keycode == KEY_F2:
 			get_tree().change_scene_to_file("res://scenes/tester/button_tester.tscn")
+			get_viewport().set_input_as_handled()

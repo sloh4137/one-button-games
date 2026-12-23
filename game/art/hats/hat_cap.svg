@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="256" height="256" viewBox="0 0 256 256" version="1.1" xmlns="http://www.w3.org/2000/svg" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;">
+  <g>
+    <!-- Cap dome -->
+    <path d="M82,182 C82,134 102,118 128,118 C154,118 172,134 174,182 C152,190 104,190 82,182 Z" style="fill:#4d7298;stroke:#000000;stroke-width:3px;"/>
+    <!-- Seam line -->
+    <path d="M128,118 C122,140 120,162 122,186" style="fill:none;stroke:#000000;stroke-width:2px;"/>
+    <!-- Top button -->
+    <circle cx="128" cy="115" r="5.5" style="fill:#fffbbd;stroke:#000000;stroke-width:2.5px;"/>
+    <!-- Front brim pointing right -->
+    <path d="M126,178 C154,174 190,174 204,186 C192,196 154,196 118,188 Z" style="fill:#375574;stroke:#000000;stroke-width:3px;"/>
+  </g>
+</svg>

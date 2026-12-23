@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="256" height="256" viewBox="0 0 256 256" version="1.1" xmlns="http://www.w3.org/2000/svg" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;">
+  <g>
+    <!-- Pom-pom -->
+    <circle cx="128" cy="108" r="14" style="fill:#fffbbd;stroke:#000000;stroke-width:3px;"/>
+    <!-- Knit dome -->
+    <path d="M84,176 C84,132 102,116 128,116 C154,116 172,132 172,176 Z" style="fill:#7fb069;stroke:#000000;stroke-width:3px;"/>
+    <!-- Knit stripes -->
+    <path d="M89,154 C112,148 144,148 167,154" style="fill:none;stroke:#2a5831;stroke-width:6px;"/>
+    <!-- Folded cuff -->
+    <rect x="78" y="168" width="100" height="24" rx="10" ry="10" style="fill:#2a5831;stroke:#000000;stroke-width:3px;"/>
+    <path d="M98,170 L98,190 M118,170 L118,190 M138,170 L138,190 M158,170 L158,190" style="fill:none;stroke:#000000;stroke-width:2px;"/>
+  </g>
+</svg>

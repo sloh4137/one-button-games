@@ -1,8 +1,8 @@
 extends Control
 ## Entry scene: loads settings and transitions into the active milestone scene.
-## Currently launches the G2 Button Tester (press F2 there to view the Art Test).
+## Currently launches the G4 Join Screen (F1: Join, F2: Button Tester, Shift+F2: Art Test).
 
-const INITIAL_SCENE: String = "res://scenes/tester/button_tester.tscn"
+const INITIAL_SCENE: String = "res://scenes/join/join_screen.tscn"
 
 
 func _ready() -> void:
