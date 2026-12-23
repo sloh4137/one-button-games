@@ -24,60 +24,54 @@ color = Color(0.957, 0.945, 0.918, 1)
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 36.0
-offset_bottom = 104.0
+offset_top = 20.0
+offset_bottom = 72.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.14, 0.14, 0.18, 1)
-theme_override_font_sizes/font_size = 44
-text = "G1 Art Pipeline Test — 4 Colors + Pod Hat"
+theme_override_font_sizes/font_size = 40
+text = "Art Pipeline Test — Idle, Run & Dance (4 Colors + Pod Hat)"
 horizontal_alignment = 1
 
 [node name="HintLabel" type="Label" parent="."]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 108.0
-offset_bottom = 176.0
+offset_top = 74.0
+offset_bottom = 108.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.32, 0.33, 0.38, 1)
-theme_override_font_sizes/font_size = 22
-text = "Re-export art/characters/blob/idle_animation/blob_idle_*.svg & art/hats/hat_grapes.svg to update live.  |  F11: Fullscreen"
+theme_override_font_sizes/font_size = 20
+text = "Re-export SVGs under art/characters/blob/*_animation/ or art/hats/ to update live.  |  F2: Button Tester  |  F11: Fullscreen"
 horizontal_alignment = 1
 
-[node name="LargeGroundLine" type="ColorRect" parent="."]
+[node name="LargeColumnHeader" type="Label" parent="."]
 layout_mode = 0
-offset_left = 220.0
-offset_top = 540.0
-offset_right = 1700.0
-offset_bottom = 544.0
-color = Color(0.75, 0.72, 0.67, 1)
+offset_left = 180.0
+offset_top = 122.0
+offset_right = 1220.0
+offset_bottom = 152.0
+theme_override_colors/font_color = Color(0.42, 0.41, 0.39, 1)
+theme_override_font_sizes/font_size = 20
+text = "Join-screen scale"
+horizontal_alignment = 1
 
-[node name="LargeScaleCaption" type="Label" parent="."]
+[node name="SmallColumnHeader" type="Label" parent="."]
 layout_mode = 0
-offset_left = 220.0
-offset_top = 554.0
-offset_right = 660.0
-offset_bottom = 586.0
-theme_override_colors/font_color = Color(0.45, 0.44, 0.42, 1)
-theme_override_font_sizes/font_size = 18
-text = "Join-screen scale (~180 px tall)"
+offset_left = 1310.0
+offset_top = 122.0
+offset_right = 1860.0
+offset_bottom = 152.0
+theme_override_colors/font_color = Color(0.42, 0.41, 0.39, 1)
+theme_override_font_sizes/font_size = 20
+text = "In-game scale (check line weight)"
+horizontal_alignment = 1
 
-[node name="SmallGroundLine" type="ColorRect" parent="."]
+[node name="ColumnDivider" type="ColorRect" parent="."]
 layout_mode = 0
-offset_left = 440.0
-offset_top = 875.0
-offset_right = 1480.0
-offset_bottom = 879.0
-color = Color(0.75, 0.72, 0.67, 1)
-
-[node name="SmallScaleCaption" type="Label" parent="."]
-layout_mode = 0
-offset_left = 440.0
-offset_top = 889.0
-offset_right = 920.0
-offset_bottom = 921.0
-theme_override_colors/font_color = Color(0.45, 0.44, 0.42, 1)
-theme_override_font_sizes/font_size = 18
-text = "In-game scale (~110 px tall — check line weight from the couch)"
+offset_left = 1280.0
+offset_top = 126.0
+offset_right = 1282.0
+offset_bottom = 1040.0
+color = Color(0.82, 0.8, 0.75, 1)
 
 [node name="Stage" type="Node2D" parent="."]

@@ -1,6 +1,6 @@
 extends Control
 ## Entry scene: loads settings and transitions into the active milestone scene.
-## Currently launches the G2 Button Tester (press F8 there to view the G1 Art Test).
+## Currently launches the G2 Button Tester (press F2 there to view the Art Test).
 
 const INITIAL_SCENE: String = "res://scenes/tester/button_tester.tscn"
 

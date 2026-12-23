@@ -132,7 +132,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_refresh_header_status()
 			KEY_F7:
 				Sfx.play_winner_jingle()
-			KEY_F8:
+			KEY_F2:
 				get_tree().change_scene_to_file("res://scenes/art_test/art_test.tscn")
 			KEY_SPACE:
 				_set_host_log("Space ignored (locked out of ui_accept / host)")
@@ -256,7 +256,7 @@ func _build_header() -> Control:
 	pills_hbox.add_child(_voices_label)
 
 	var shortcuts: Label = Label.new()
-	shortcuts.text = "F5: Toggle Note Mode  |  F6: Cycle Scale  |  F7: Jingle  |  F8: Art Test  |  F11: Fullscreen"
+	shortcuts.text = "F2: Art Test  |  F5: Toggle Note Mode  |  F6: Cycle Scale  |  F7: Jingle  |  F11: Fullscreen"
 	shortcuts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	shortcuts.add_theme_font_size_override("font_size", 16)
 	shortcuts.add_theme_color_override("font_color", INK_MUTED)

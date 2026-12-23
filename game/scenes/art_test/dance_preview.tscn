@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://core/character.tscn" id="1_character"]
+[ext_resource type="Texture2D" path="res://art/hats/hat_party.svg" id="2_hat"]
+
+[node name="DancePreview" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PaperBackground" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.957, 0.945, 0.918, 1)
+
+[node name="Character" parent="." instance=ExtResource("1_character")]
+position = Vector2(975, 960)
+scale = Vector2(3.8, 3.8)
+player_color = Color(0.164706, 0.345098, 0.192157, 1)
+hat_texture = ExtResource("2_hat")
+initial_animation = &"dance"
