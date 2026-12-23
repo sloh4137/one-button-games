@@ -41,3 +41,10 @@ func _ready() -> void:
 		ch.hat_texture = DEFAULT_HAT
 		ch.player_number = i + 1
 		stage.add_child(ch)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key_event: InputEventKey = event as InputEventKey
+		if key_event.pressed and not key_event.is_echo() and key_event.physical_keycode == KEY_F8:
+			get_tree().change_scene_to_file("res://scenes/tester/button_tester.tscn")

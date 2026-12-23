@@ -1,8 +1,8 @@
 extends Control
 ## Entry scene: loads settings and transitions into the active milestone scene.
-## Currently launches the G1 Art Pipeline Test (4 tinted characters + hat).
+## Currently launches the G2 Button Tester (press F8 there to view the G1 Art Test).
 
-const INITIAL_SCENE: String = "res://scenes/art_test/art_test.tscn"
+const INITIAL_SCENE: String = "res://scenes/tester/button_tester.tscn"
 
 
 func _ready() -> void:
