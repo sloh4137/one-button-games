@@ -1,24 +1,20 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://core/character.gd" id="1_script"]
 [ext_resource type="SpriteFrames" path="res://art/characters/blob/blob_body.tres" id="2_body"]
-[ext_resource type="SpriteFrames" path="res://art/characters/blob/blob_face.tres" id="3_face"]
 
 [node name="Character" type="Node2D"]
 script = ExtResource("1_script")
 body_frames = ExtResource("2_body")
-face_frames = ExtResource("3_face")
+hat_frame_offsets = {
+&"idle": [Vector2(0, 0), Vector2(-1.35, 9.5)]
+}
 
 [node name="Visual" type="Node2D" parent="."]
 scale = Vector2(0.5, 0.5)
 
 [node name="BodySprite" type="AnimatedSprite2D" parent="Visual"]
 sprite_frames = ExtResource("2_body")
-animation = &"idle"
-offset = Vector2(0, -208)
-
-[node name="FaceSprite" type="AnimatedSprite2D" parent="Visual"]
-sprite_frames = ExtResource("3_face")
 animation = &"idle"
 offset = Vector2(0, -208)
 

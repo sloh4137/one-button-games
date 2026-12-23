@@ -4,8 +4,7 @@ extends Node2D
 ## Shared character visual used across join screen, mini-games, and scoreboard.
 ##
 ## Layers (bottom to top):
-##   BodySprite (tinted by player_color)
-##   FaceSprite (untinted, stays white/black in sync with BodySprite)
+##   BodySprite (tinted by player_color; black outlines & eyes stay black)
 ##   HatSprite  (untinted, attached to HatAnchor at top of head)
 ##
 ## Origin (0, 0) is the character's feet on the ground line.
@@ -34,20 +33,14 @@ const BASE_HAT_ANCHOR: Vector2 = Vector2(0.0, -320.0)
 		body_frames = value
 		_apply_frames()
 
-@export var face_frames: SpriteFrames = null:
-	set(value):
-		face_frames = value
-		_apply_frames()
-
 @export var initial_animation: StringName = &"idle"
 
 ## Optional per-animation hat nudges in 512x512 source pixels:
-## e.g. { &"land": [Vector2(0, 18), Vector2(0, 6)] }
+## e.g. { &"idle": [Vector2(0, 0), Vector2(-1.35, 9.5)] }
 @export var hat_frame_offsets: Dictionary = {}
 
 @onready var visual: Node2D = $Visual
 @onready var body_sprite: AnimatedSprite2D = $Visual/BodySprite
-@onready var face_sprite: AnimatedSprite2D = $Visual/FaceSprite
 @onready var hat_anchor: Marker2D = $Visual/HatAnchor
 @onready var hat_sprite: Sprite2D = $Visual/HatAnchor/HatSprite
 @onready var number_label: Label = $NumberLabel
@@ -64,7 +57,6 @@ func _ready() -> void:
 		play_anim(initial_animation)
 		if Engine.is_editor_hint():
 			body_sprite.stop()
-			face_sprite.stop()
 
 
 func play_anim(anim_name: StringName) -> void:
@@ -73,21 +65,16 @@ func play_anim(anim_name: StringName) -> void:
 		return
 	if body_sprite.sprite_frames != null and body_sprite.sprite_frames.has_animation(anim_name):
 		body_sprite.play(anim_name)
-	if face_sprite.sprite_frames != null and face_sprite.sprite_frames.has_animation(anim_name):
-		face_sprite.visible = true
-		face_sprite.play(anim_name)
-		face_sprite.frame = body_sprite.frame
-	else:
-		face_sprite.visible = false
 	_update_hat_offset()
 
 
 func set_hat_by_name(hat_name: String) -> void:
-	var path: String = "res://art/hats/hat_%s.png" % hat_name
-	if ResourceLoader.exists(path):
-		hat_texture = load(path) as Texture2D
-	else:
-		push_warning("PartyCharacter: Hat texture not found at %s" % path)
+	for ext: String in ["svg", "png"]:
+		var path: String = "res://art/hats/hat_%s.%s" % [hat_name, ext]
+		if ResourceLoader.exists(path):
+			hat_texture = load(path) as Texture2D
+			return
+	push_warning("PartyCharacter: Hat texture not found for '%s' (.svg/.png)" % hat_name)
 
 
 func set_facing(facing_left: bool) -> void:
@@ -125,16 +112,9 @@ func _apply_frames() -> void:
 		return
 	if body_frames != null:
 		body_sprite.sprite_frames = body_frames
-	if face_frames != null:
-		face_sprite.sprite_frames = face_frames
 
 
 func _on_body_frame_changed() -> void:
-	if face_sprite.visible and face_sprite.sprite_frames != null:
-		if face_sprite.sprite_frames.has_animation(body_sprite.animation):
-			var count: int = face_sprite.sprite_frames.get_frame_count(body_sprite.animation)
-			if count > 0:
-				face_sprite.frame = mini(body_sprite.frame, count - 1)
 	_update_hat_offset()
 
 
