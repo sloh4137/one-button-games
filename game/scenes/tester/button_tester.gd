@@ -120,16 +120,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not key_event.pressed or key_event.is_echo():
 			return
 		match key_event.physical_keycode:
-			KEY_F5:
-				Sfx.toggle_note_mode()
-				_refresh_all_tile_notes()
-				_refresh_header_status()
 			KEY_F6:
 				_scale_cycle_idx = (_scale_cycle_idx + 1) % SCALE_CYCLE.size()
 				var entry: Dictionary = SCALE_CYCLE[_scale_cycle_idx]
 				Sfx.set_scale_preset(String(entry["id"]), int(entry["root"]))
-				_refresh_all_tile_notes()
-				_refresh_header_status()
 			KEY_F7:
 				Sfx.play_winner_jingle()
 			KEY_F2:
@@ -151,6 +145,25 @@ func _connect_signals() -> void:
 	ButtonHub.pod_status_updated.connect(_refresh_pod_statuses)
 	ButtonHub.host_gamepad_changed.connect(_on_host_gamepad_changed)
 	ButtonHub.host_gamepad_disconnected.connect(_on_host_gamepad_disconnected)
+	Sfx.note_mode_changed.connect(_on_audio_settings_changed)
+	Sfx.scale_changed.connect(_on_scale_changed)
+	Players.player_joined.connect(_on_roster_changed)
+	Players.player_left.connect(_on_roster_changed)
+	Players.party_reset.connect(_refresh_all_tile_notes)
+
+
+func _on_audio_settings_changed(_mode: int) -> void:
+	_refresh_all_tile_notes()
+	_refresh_header_status()
+
+
+func _on_scale_changed(_scale: MusicScale) -> void:
+	_refresh_all_tile_notes()
+	_refresh_header_status()
+
+
+func _on_roster_changed(_pid: int) -> void:
+	_refresh_all_tile_notes()
 
 
 func _on_slot_pressed(slot: int) -> void:
@@ -256,7 +269,7 @@ func _build_header() -> Control:
 	pills_hbox.add_child(_voices_label)
 
 	var shortcuts: Label = Label.new()
-	shortcuts.text = "F2: Art Test  |  F5: Toggle Note Mode  |  F6: Cycle Scale  |  F7: Jingle  |  F11: Fullscreen"
+	shortcuts.text = "F2: Art Test  |  F3: Debug Overlay  |  F4: Bots  |  F5: Note Mode  |  F6: Scale  |  F7: Jingle  |  F11: Fullscreen"
 	shortcuts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	shortcuts.add_theme_font_size_override("font_size", 16)
 	shortcuts.add_theme_color_override("font_color", INK_MUTED)

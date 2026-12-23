@@ -76,15 +76,17 @@ func toggle_note_mode() -> MusicScale.NoteMode:
 
 
 func get_slot_midi(slot: int) -> int:
+	if Players != null and Players.has_player(slot):
+		return Players.get_player_midi(slot, current_scale, int(note_mode))
 	return current_scale.slot_to_midi(slot, note_mode)
 
 
 func get_slot_hz(slot: int) -> float:
-	return current_scale.slot_to_hz(slot, note_mode)
+	return MusicScale.midi_to_hz(get_slot_midi(slot))
 
 
 func get_slot_note_name(slot: int) -> String:
-	return current_scale.slot_to_note_name(slot, note_mode)
+	return MusicScale.midi_to_note_name(get_slot_midi(slot))
 
 
 ## Plays a short percussive note for a player/slot.
