@@ -10,7 +10,11 @@ body_frames = ExtResource("2_body")
 face_frames = ExtResource("3_face")
 hat_frame_offsets = {
 &"dance": [Vector2(-1.21, -3.37), Vector2(-1.15, -9.23), Vector2(-3.32, -7.2), Vector2(-8.38, 14.78), Vector2(0, 0), Vector2(-0.64, 8.9), Vector2(-1.41, 17.29), Vector2(35.12, 0.32), Vector2(35.12, -4.08), Vector2(35.12, -4.08), Vector2(-1.41, 17.29), Vector2(-1.41, 17.29), Vector2(-52.33, 1.06), Vector2(-52.33, -3.34), Vector2(-52.33, -3.34), Vector2(-1.41, 17.29)],
+&"fall": [Vector2(0, -3.9), Vector2(0, -3.9)],
 &"idle": [Vector2(0, 0), Vector2(-1.35, 9.5)],
+&"jump": [Vector2(0, -4.8), Vector2(0, -4.8)],
+&"land": [Vector2(-4.1, 19.4)],
+&"peak": [Vector2(0, 1.3)],
 &"run": [Vector2(7.05, -0.04), Vector2(7.84, 3.49), Vector2(5.92, 5.62), Vector2(6.94, -8.34), Vector2(7.05, -0.04), Vector2(6.54, 3.66), Vector2(6.26, 6.8), Vector2(6.82, -10.13)]
 }
 

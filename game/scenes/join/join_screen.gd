@@ -1751,6 +1751,10 @@ func _set_slot_dancing(slot: int, dancing: bool) -> void:
 	if sw.is_dancing == dancing:
 		return
 	sw.is_dancing = dancing
+	if dancing and sw.jump_tween != null and sw.jump_tween.is_valid():
+		sw.jump_tween.kill()
+		sw.character.position = Vector2.ZERO
+		sw.character.scale = Vector2.ONE
 	sw.character.play_anim(&"dance" if dancing else &"idle")
 
 
@@ -1778,15 +1782,32 @@ func _animate_slot_jump(slot: int) -> void:
 	sw.character.position = Vector2.ZERO
 	sw.character.scale = Vector2.ONE
 
+	# Rise (jump 1-2 cycle) -> apex (peak) -> descend (fall 1-2 cycle) -> touchdown (land 1 frame) -> idle
+	var ch: PartyCharacter = sw.character
+	ch.play_anim(&"jump")
+
 	var tw: Tween = create_tween()
 	sw.jump_tween = tw
-	# Squash -> leap up -> land squash -> settle (in local character units)
-	tw.tween_property(sw.character, "scale", Vector2(1.18, 0.84), 0.05)
-	tw.parallel().tween_property(sw.character, "position:y", -32.0, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(sw.character, "scale", Vector2(0.90, 1.14), 0.11).set_delay(0.05)
-	tw.tween_property(sw.character, "position:y", 0.0, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(sw.character, "scale", Vector2(1.12, 0.88), 0.07).set_delay(0.08)
-	tw.tween_property(sw.character, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ch, "position:y", -46.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ch):
+			ch.play_anim(&"peak")
+	)
+	tw.tween_interval(0.08)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ch):
+			ch.play_anim(&"fall")
+	)
+	tw.tween_property(ch, "position:y", 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ch):
+			ch.play_anim(&"land")
+	)
+	tw.tween_interval(1.0 / 12.0)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(ch):
+			ch.play_anim(&"dance" if sw.is_dancing else &"idle")
+	)
 
 
 func _bounce_pod_players(pod_id: int) -> void:

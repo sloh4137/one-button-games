@@ -33,6 +33,12 @@
 [ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_05.svg" id="31_flail05"]
 [ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_06.svg" id="32_flail06"]
 [ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_07.svg" id="33_flail07"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_jump_01.svg" id="34_jump01"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_jump_02.svg" id="35_jump02"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_peak_01.svg" id="36_peak01"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_fall_01.svg" id="37_fall01"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_fall_02.svg" id="38_fall02"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_land_01.svg" id="39_land01"]
 
 [resource]
 animations = [{
@@ -91,6 +97,17 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": ExtResource("37_fall01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("38_fall02")
+}],
+"loop": 1,
+"name": &"fall",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
 "texture": ExtResource("27_flail01")
 }, {
 "duration": 1.0,
@@ -146,6 +163,33 @@ animations = [{
 "loop": 1,
 "name": &"idle",
 "speed": 6.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("34_jump01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("35_jump02")
+}],
+"loop": 1,
+"name": &"jump",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("39_land01")
+}],
+"loop": 0,
+"name": &"land",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("36_peak01")
+}],
+"loop": 0,
+"name": &"peak",
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,

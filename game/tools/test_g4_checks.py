@@ -259,6 +259,23 @@ class TestG4JoinScreen(unittest.TestCase):
         char_tscn = (REPO_ROOT / "game" / "core" / "character.tscn").read_text(encoding="utf-8")
         self.assertIn('name="FaceSprite"', char_tscn)
 
+        # Verify jump/peak/fall/land SVGs, SpriteFrames, untinted fall face, and JoinScreen cycle
+        jump_dir = REPO_ROOT / "game" / "art" / "characters" / "blob" / "jump_animation"
+        for fname in (
+            "blob_jump_01.svg",
+            "blob_jump_02.svg",
+            "blob_peak_01.svg",
+            "blob_fall_01.svg",
+            "blob_fall_02.svg",
+            "blob_land_01.svg",
+            "blob_fall_face.svg",
+        ):
+            self.assertTrue((jump_dir / fname).is_file(), f"Missing {fname}")
+        for anim in ("jump", "peak", "fall", "land"):
+            self.assertIn(f'"name": &"{anim}"', body_tres)
+            self.assertIn(f'&"{anim}"', join_src)
+        self.assertIn('"name": &"fall"', face_tres)
+
         # Verify Sour Gummy default font is installed and wired in project.godot
         fonts_dir = REPO_ROOT / "game" / "art" / "fonts"
         self.assertTrue((fonts_dir / "SourGummy-Variable.ttf").is_file())

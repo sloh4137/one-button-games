@@ -23,12 +23,14 @@ const ANIM_FPS: Dictionary = {
 	"run": 10.0,
 	"dance": 10.0,
 	"flail": 12.0,
-	"jump": 8.0,
-	"fall": 8.0,
+	"jump": 12.0,
+	"peak": 12.0,
+	"fall": 12.0,
+	"land": 12.0,
 	"win": 8.0,
 	"lose": 8.0,
 }
-const NON_LOOPING_ANIMS: Array[String] = ["jump", "fall", "lose"]
+const NON_LOOPING_ANIMS: Array[String] = ["peak", "land", "lose"]
 
 ## Optional custom playback frame sequences (referencing 1-based source frame numbers
 ## without duplicating SVG/PNG files on disk).

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="512" height="512" viewBox="0 0 512 512" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;">
+    <g id="Eyes">
+        <g id="Eye-L" transform="matrix(1.298737,0.076837,-0.075944,1.283651,212.046447,187.698043)">
+            <circle cx="0" cy="0" r="5.646" style="fill:black;"/>
+            <path d="M0,-12.127C6.672,-12.127 12.051,-6.672 12.051,0C12.051,6.672 6.672,12.127 0,12.127C-6.672,12.127 -12.051,6.672 -12.051,0C-12.051,-6.672 -6.672,-12.127 0,-12.127ZM0,-5.646C-3.116,-5.646 -5.646,-3.116 -5.646,0C-5.646,3.116 -3.116,5.646 -0,5.646C3.116,5.646 5.646,3.116 5.646,0C5.646,-3.116 3.116,-5.646 0,-5.646Z" style="fill:white;"/>
+        </g>
+        <g id="Eye-R" transform="matrix(1.298737,0.076837,-0.075944,1.283651,287.845029,186.484326)">
+            <circle cx="0" cy="0" r="5.646" style="fill:black;"/>
+            <path d="M0,-12.127C6.672,-12.127 12.051,-6.672 12.051,0C12.051,6.672 6.672,12.127 0,12.127C-6.672,12.127 -12.051,6.672 -12.051,0C-12.051,-6.672 -6.672,-12.127 0,-12.127ZM0,-5.646C-3.116,-5.646 -5.646,-3.116 -5.646,0C-5.646,3.116 -3.116,5.646 0,5.646C3.116,5.646 5.646,3.116 5.646,0C5.646,-3.116 3.116,-5.646 0,-5.646Z" style="fill:white;"/>
+        </g>
+    </g>
+</svg>
