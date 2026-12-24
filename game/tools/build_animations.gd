@@ -18,6 +18,7 @@ const ANIM_FPS: Dictionary = {
 	"idle": 6.0,
 	"run": 10.0,
 	"dance": 8.0,
+	"flail": 12.0,
 	"jump": 8.0,
 	"fall": 8.0,
 	"win": 8.0,
