@@ -496,6 +496,9 @@ func _on_cursor_back_pressed(_target: HostCursor.Target) -> void:
 		_cancel_carry(true)
 		Sfx.play_degree(0, 3, 0.04)
 		_set_status("Cancelled pick-up.")
+	elif GameManager.party_active and Players.get_joined_count() > 0:
+		Sfx.play_degree(0, 4, 0.04)
+		GameManager.start_party()
 
 
 func _begin_carry(item: Dictionary) -> void:
@@ -1600,6 +1603,8 @@ func _refresh_valid_drop_highlights() -> void:
 func _refresh_action_buttons() -> void:
 	var joined: int = Players.get_joined_count()
 	var can_start: bool = joined >= 1
+	if _start_title_label != null:
+		_start_title_label.text = "Back to Menu ▶" if GameManager.party_active else "Start Party ▶"
 
 	if can_start:
 		_start_style.bg_color = START_ENABLED_BG

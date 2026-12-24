@@ -127,8 +127,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F7:
 				Sfx.play_winner_jingle()
 			KEY_F2:
-				get_tree().change_scene_to_file("res://scenes/art_test/art_test.tscn")
 				get_viewport().set_input_as_handled()
+				get_tree().change_scene_to_file("res://scenes/art_test/art_test.tscn")
 			KEY_SPACE:
 				_set_host_log("Space ignored (locked out of ui_accept / host)")
 			KEY_ESCAPE:

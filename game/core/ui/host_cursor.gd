@@ -110,8 +110,8 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"host_confirm", false):
 		_confirm_held = true
 		_moved_while_confirm_held = false
-		confirm_pressed.emit(get_current_target())
 		get_viewport().set_input_as_handled()
+		confirm_pressed.emit(get_current_target())
 		return
 
 	if event.is_action_released(&"host_confirm"):
@@ -119,15 +119,15 @@ func _input(event: InputEvent) -> void:
 			var moved: bool = _moved_while_confirm_held
 			_confirm_held = false
 			_moved_while_confirm_held = false
-			confirm_released.emit(get_current_target(), moved)
 			get_viewport().set_input_as_handled()
+			confirm_released.emit(get_current_target(), moved)
 		return
 
 	if event.is_action_pressed(&"host_back", false):
 		_confirm_held = false
 		_moved_while_confirm_held = false
-		back_pressed.emit(get_current_target())
 		get_viewport().set_input_as_handled()
+		back_pressed.emit(get_current_target())
 		return
 
 

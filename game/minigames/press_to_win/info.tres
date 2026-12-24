@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="PackedScene" path="res://minigames/press_to_win/press_to_win.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_info")
+id = "press_to_win"
+title = "Press to Win"
+tagline = "Fastest finger takes 1st place!"
+how_to_play = "Wait for GO, then tap your button as fast as you can! Fastest press gets 1st place, next gets 2nd, and so on."
+scene = ExtResource("2_scene")
+min_players = 1
+max_players = 32
+layout = 0
+team_size = 1
+needs_full_pods = false
+min_pods = 1
+allows_host_player = true
+note_mode = -1
+round_seconds = 15.0
+default_options = {
+"mode": "ffa"
+}

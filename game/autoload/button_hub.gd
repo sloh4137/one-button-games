@@ -83,6 +83,7 @@ var _connected_gamepads: Dictionary = {}
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_init_slot_tables()
 	_ensure_host_actions()
 	_init_gamepads()
