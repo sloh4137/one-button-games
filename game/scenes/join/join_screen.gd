@@ -13,7 +13,9 @@ extends Control
 ## shuffle, and Start Party once at least one player has joined.
 
 const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")
+const FONT_BOLD: Font = preload("res://art/fonts/sour_gummy_bold.tres")
 const MAX_PODS: int = 8
+const DANCE_HOLD_SEC: float = 1.0
 
 const PAPER_BG: Color = Color(0.957, 0.945, 0.918, 1.0)
 const CARD_BG: Color = Color(0.992, 0.988, 0.976, 1.0)
@@ -56,6 +58,7 @@ class SlotWidgets extends RefCounted:
 	var num_badge: Label = null
 	var note_label: Label = null
 	var jump_tween: Tween = null
+	var is_dancing: bool = false
 
 
 class PodCardWidgets extends RefCounted:
@@ -154,6 +157,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_dance_holds()
 	_status_refresh_accum += delta
 	if _status_refresh_accum >= 0.15:
 		_status_refresh_accum = 0.0
@@ -357,6 +361,7 @@ func _on_player_released(pid: int) -> void:
 	if pid < 0 or pid >= ButtonHub.MAX_SLOTS:
 		return
 	Sfx.note_off(pid)
+	_set_slot_dancing(pid, false)
 	_refresh_slot_border(pid)
 
 
@@ -777,7 +782,8 @@ func _build_header() -> Control:
 
 	var title: Label = Label.new()
 	title.text = "PRESS YOUR BUTTON TO JOIN!"
-	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_font_override("font", FONT_BOLD)
+	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", INK_DARK)
 	left_vbox.add_child(title)
 
@@ -1188,6 +1194,7 @@ func _build_bottom_tray() -> Control:
 	_start_title_label = Label.new()
 	_start_title_label.text = "Start Party ▶"
 	_start_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_start_title_label.add_theme_font_override("font", FONT_BOLD)
 	_start_title_label.add_theme_font_size_override("font_size", 30)
 	_start_title_label.add_theme_color_override("font_color", Color.WHITE)
 	start_vbox.add_child(_start_title_label)
@@ -1238,6 +1245,7 @@ func _show_party_started_overlay() -> void:
 	var heading: Label = Label.new()
 	heading.text = "PARTY STARTED!"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_override("font", FONT_BOLD)
 	heading.add_theme_font_size_override("font_size", 46)
 	heading.add_theme_color_override("font_color", FULL_POD_COLOR)
 	_party_overlay_body.add_child(heading)
@@ -1377,6 +1385,7 @@ func _refresh_slot(slot: int) -> void:
 	if p == null:
 		sw.empty_box.visible = true
 		sw.joined_root.visible = false
+		_set_slot_dancing(slot, false)
 	else:
 		sw.empty_box.visible = false
 		sw.joined_root.visible = true
@@ -1716,6 +1725,28 @@ func _register_cursor_targets() -> void:
 # ---------------------------------------------------------------------------
 # Animations (pop-in, jump, color swap, hat swap, full pod glow)
 # ---------------------------------------------------------------------------
+
+func _update_dance_holds() -> void:
+	for slot: int in range(_slot_widgets.size()):
+		var sw: SlotWidgets = _slot_widgets[slot]
+		if sw == null:
+			continue
+		var should_dance: bool = Players.has_player(slot) and Players.is_held(slot) and Players.held_time(slot) >= DANCE_HOLD_SEC
+		if should_dance != sw.is_dancing:
+			_set_slot_dancing(slot, should_dance)
+
+
+func _set_slot_dancing(slot: int, dancing: bool) -> void:
+	if slot < 0 or slot >= _slot_widgets.size():
+		return
+	var sw: SlotWidgets = _slot_widgets[slot]
+	if sw == null or sw.character == null:
+		return
+	if sw.is_dancing == dancing:
+		return
+	sw.is_dancing = dancing
+	sw.character.play_anim(&"dance" if dancing else &"idle")
+
 
 func _animate_slot_pop_in(slot: int) -> void:
 	var sw: SlotWidgets = _slot_widgets[slot] if slot >= 0 and slot < _slot_widgets.size() else null

@@ -233,6 +233,18 @@ class TestG4JoinScreen(unittest.TestCase):
         # 4th players cannot capture an unlaid-out (0, 0) / (1, 1) transform.
         self.assertIn("sw.char_anchor", join_src)
         self.assertIn("sw.panel.size", join_src)
+        # Holding a player's button for 1 second triggers the dance animation
+        self.assertIn("DANCE_HOLD_SEC", join_src)
+        self.assertIn('&"dance"', join_src)
+
+        # Verify Sour Gummy default font is installed and wired in project.godot
+        fonts_dir = REPO_ROOT / "game" / "art" / "fonts"
+        self.assertTrue((fonts_dir / "SourGummy-Variable.ttf").is_file())
+        self.assertTrue((fonts_dir / "OFL.txt").is_file())
+        self.assertTrue((fonts_dir / "sour_gummy.tres").is_file())
+        self.assertTrue((fonts_dir / "sour_gummy_bold.tres").is_file())
+        proj_src = (REPO_ROOT / "game" / "project.godot").read_text(encoding="utf-8")
+        self.assertIn('theme/custom_font="res://art/fonts/sour_gummy.tres"', proj_src)
 
         # Ensure no non-constant Packed*Array(...) calls inside const declarations
         for gd_path in (HOST_CURSOR_GD, JOIN_SCREEN_GD, GAME_MANAGER_GD, BOOT_GD, TEST_JOIN_G4_GD):

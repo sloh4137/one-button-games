@@ -1,0 +1,13 @@
+[gd_resource type="FontVariation" load_steps=3 format=3]
+
+[ext_resource type="FontFile" path="res://art/fonts/SourGummy-Variable.ttf" id="1_sour_gummy"]
+
+[sub_resource type="SystemFont" id="SystemFont_fallback"]
+font_names = PackedStringArray("Sans-Serif")
+
+[resource]
+base_font = ExtResource("1_sour_gummy")
+fallbacks = Array[Font]([SubResource("SystemFont_fallback")])
+variation_opentype = {
+"wght": 750
+}
