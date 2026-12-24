@@ -26,6 +26,13 @@
 [ext_resource type="Texture2D" uid="uid://b1lss52t5ec5f" path="res://art/characters/blob/dance_animation/blob_dance_14.svg" id="24_dance14"]
 [ext_resource type="Texture2D" uid="uid://d3rwxfee127cp" path="res://art/characters/blob/dance_animation/blob_dance_15.svg" id="25_dance15"]
 [ext_resource type="Texture2D" uid="uid://blsxfxrds8vgf" path="res://art/characters/blob/dance_animation/blob_dance_16.svg" id="26_dance16"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_01.svg" id="27_flail01"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_02.svg" id="28_flail02"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_03.svg" id="29_flail03"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_04.svg" id="30_flail04"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_05.svg" id="31_flail05"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_06.svg" id="32_flail06"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_07.svg" id="33_flail07"]
 
 [resource]
 animations = [{
@@ -81,6 +88,53 @@ animations = [{
 "loop": 1,
 "name": &"dance",
 "speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("27_flail01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("28_flail02")
+}, {
+"duration": 1.0,
+"texture": ExtResource("29_flail03")
+}, {
+"duration": 1.0,
+"texture": ExtResource("27_flail01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("28_flail02")
+}, {
+"duration": 1.0,
+"texture": ExtResource("29_flail03")
+}, {
+"duration": 0.55,
+"texture": ExtResource("30_flail04")
+}, {
+"duration": 1.0,
+"texture": ExtResource("31_flail05")
+}, {
+"duration": 1.0,
+"texture": ExtResource("32_flail06")
+}, {
+"duration": 1.0,
+"texture": ExtResource("33_flail07")
+}, {
+"duration": 1.0,
+"texture": ExtResource("31_flail05")
+}, {
+"duration": 1.0,
+"texture": ExtResource("32_flail06")
+}, {
+"duration": 1.0,
+"texture": ExtResource("33_flail07")
+}, {
+"duration": 0.55,
+"texture": ExtResource("30_flail04")
+}],
+"loop": 1,
+"name": &"flail",
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,

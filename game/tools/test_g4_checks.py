@@ -236,6 +236,28 @@ class TestG4JoinScreen(unittest.TestCase):
         # Holding a player's button for 1 second triggers the dance animation
         self.assertIn("DANCE_HOLD_SEC", join_src)
         self.assertIn('&"dance"', join_src)
+        # Picking up a player dangles a live flailing character from HostCursor
+        self.assertIn("set_carry_character", cursor_src)
+        self.assertIn('&"flail"', cursor_src)
+        self.assertIn("set_anchors_and_offsets_preset", cursor_src)
+        self.assertIn("_cursor.set_carry_character", join_src)
+
+        # Verify flail SVGs, build_animations sequence, and blob_body.tres flail animation
+        flail_dir = REPO_ROOT / "game" / "art" / "characters" / "blob" / "flail_animation"
+        for idx in range(1, 8):
+            self.assertTrue((flail_dir / f"blob_flail_{idx:02d}.svg").is_file(), f"Missing blob_flail_{idx:02d}.svg")
+        build_anim_src = (REPO_ROOT / "game" / "tools" / "build_animations.gd").read_text(encoding="utf-8")
+        self.assertIn("[1, 2, 3, 1, 2, 3, 4, 5, 6, 7, 5, 6, 7, 4]", build_anim_src)
+        self.assertIn("ANIM_FRAME_DURATIONS", build_anim_src)
+        body_tres = (REPO_ROOT / "game" / "art" / "characters" / "blob" / "blob_body.tres").read_text(encoding="utf-8")
+        self.assertIn('"name": &"flail"', body_tres)
+        self.assertEqual(body_tres.count('"duration": 0.55'), 2)
+        # Untinted face overlay keeps flail eye outlines pure white
+        self.assertTrue((flail_dir / "blob_flail_face.svg").is_file())
+        face_tres = (REPO_ROOT / "game" / "art" / "characters" / "blob" / "blob_face.tres").read_text(encoding="utf-8")
+        self.assertIn('"name": &"flail"', face_tres)
+        char_tscn = (REPO_ROOT / "game" / "core" / "character.tscn").read_text(encoding="utf-8")
+        self.assertIn('name="FaceSprite"', char_tscn)
 
         # Verify Sour Gummy default font is installed and wired in project.godot
         fonts_dir = REPO_ROOT / "game" / "art" / "fonts"

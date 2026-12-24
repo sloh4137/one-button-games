@@ -493,7 +493,7 @@ func _on_cursor_confirm_released(target: HostCursor.Target, moved_while_held: bo
 
 func _on_cursor_back_pressed(_target: HostCursor.Target) -> void:
 	if not _carrying.is_empty():
-		_cancel_carry()
+		_cancel_carry(true)
 		Sfx.play_degree(0, 3, 0.04)
 		_set_status("Cancelled pick-up.")
 
@@ -507,7 +507,7 @@ func _begin_carry(item: Dictionary) -> void:
 			var p: Player = Players.get_player(pid)
 			if p != null:
 				var hat_tex: Texture2D = Players.get_hat_texture(p.hat_id)
-				_cursor.set_carry_visual(true, "Player #%d" % p.number, p.color, hat_tex)
+				_cursor.set_carry_character(p.color, hat_tex, p.number)
 				_set_status("Carrying Player #%d — drop on a Color, a Hat, or a pod-mate (B/Backspace cancels)" % p.number)
 		"color":
 			var color_id: String = String(item["color_id"])
@@ -533,14 +533,17 @@ func _begin_carry(item: Dictionary) -> void:
 	_refresh_hover_feedback()
 
 
-func _cancel_carry() -> void:
+func _cancel_carry(bounce_returned_player: bool = false) -> void:
 	if _carrying.is_empty():
 		return
+	var returned_pid: int = int(_carrying.get("pid", -1)) if String(_carrying.get("kind", "")) == "player" else -1
 	_carrying.clear()
 	if _cursor != null:
 		_cursor.set_carry_visual(false)
 	_refresh_valid_drop_highlights()
 	_refresh_hover_feedback()
+	if bounce_returned_player and returned_pid >= 0:
+		_animate_slot_jump(returned_pid)
 
 
 func _attempt_drop(target: HostCursor.Target, from_drag_release: bool) -> void:
@@ -555,14 +558,14 @@ func _attempt_drop(target: HostCursor.Target, from_drag_release: bool) -> void:
 
 	match act:
 		"cancel":
-			_cancel_carry()
+			_cancel_carry(true)
 			Sfx.play_degree(0, 4, 0.04)
 			_set_status("Put back down.")
 		"none":
 			_cursor.play_bump()
 			Sfx.play_degree(0, 3, 0.05)
 			if from_drag_release:
-				_cancel_carry()
+				_cancel_carry(true)
 				_set_status("Drop cancelled — move onto a highlighted target to apply.")
 			else:
 				_set_status("Can't drop here — move to a highlighted green target, or press Backspace / B to cancel.")
@@ -1411,6 +1414,9 @@ func _refresh_slot_border(slot: int) -> void:
 	var target_desc: Dictionary = {} if p == null else {"kind": "player", "pid": p.pid, "pod_id": p.pod_id}
 	var is_source: bool = (not _carrying.is_empty()) and String(_carrying.get("target_id", "")) == ("slot_%d" % slot)
 	var is_valid_drop: bool = (not _carrying.is_empty()) and is_valid_drop_target(_carrying, target_desc)
+
+	if sw.char_anchor != null:
+		sw.char_anchor.visible = not is_source
 
 	if p == null:
 		sw.style.bg_color = SLOT_EMPTY_BG

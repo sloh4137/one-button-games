@@ -8,6 +8,8 @@ extends Control
 ##   1. Tap Confirm to pick up -> move -> Tap Confirm to drop (or Back to cancel)
 ##   2. Hold Confirm to pick up -> move while holding -> Release Confirm to drop
 
+const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")
+
 const COLOR_HOVER: Color = Color("#4d7298")       # Rich Cerulean
 const COLOR_CARRYING: Color = Color("#ca3c25")    # Burnt Tangerine
 const COLOR_VALID_DROP: Color = Color("#4c9f50")  # Bright Green
@@ -17,6 +19,8 @@ const COLOR_INK: Color = Color(0.12, 0.12, 0.16, 1.0)
 const REPEAT_INITIAL_DELAY: float = 0.30
 const REPEAT_INTERVAL: float = 0.11
 const LERP_SPEED: float = 24.0
+const CARRY_CHAR_SCALE: float = 0.56
+const CARRY_CHAR_GRAB_Y: float = 160.0
 
 
 class Target extends RefCounted:
@@ -58,12 +62,22 @@ var _pulse_time: float = 0.0
 
 ## Carrying visual state (set by the owning screen).
 var _is_carrying: bool = false
+var _is_carrying_character: bool = false
 var _is_over_valid_drop: bool = false
 var _carry_panel: PanelContainer = null
 var _carry_swatch: Panel = null
 var _carry_swatch_style: StyleBoxFlat = null
 var _carry_icon: TextureRect = null
 var _carry_label: Label = null
+var _carry_char_pivot: Node2D = null
+var _carry_character: PartyCharacter = null
+var _carry_char_tween: Tween = null
+var _carry_num_pill: PanelContainer = null
+var _carry_num_label: Label = null
+var _has_prev_pivot_x: bool = false
+var _prev_pivot_x: float = 0.0
+var _swing_angle: float = 0.0
+var _swing_vel: float = 0.0
 
 ## Directional repeat state (unified for keyboard arrows, D-pad, and left stick).
 var _held_dir: Vector2i = Vector2i.ZERO
@@ -76,7 +90,7 @@ var _moved_while_confirm_held: bool = false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	z_index = 60
 	_build_carry_preview()
 
@@ -244,6 +258,8 @@ func set_carry_visual(
 	icon_tex: Texture2D = null,
 ) -> void:
 	_is_carrying = carrying
+	_is_carrying_character = false
+	_hide_carry_character()
 	if _carry_panel == null:
 		return
 	_carry_panel.visible = carrying
@@ -256,6 +272,79 @@ func set_carry_visual(
 		_carry_swatch_style.bg_color = swatch_color
 	_carry_icon.visible = icon_tex != null
 	_carry_icon.texture = icon_tex
+
+
+## Picks up a live PartyCharacter dangling from the cursor tip playing the flail animation.
+func set_carry_character(player_color: Color, hat_tex: Texture2D, player_number: int) -> void:
+	_is_carrying = true
+	_is_carrying_character = true
+	if _carry_panel != null:
+		_carry_panel.visible = false
+	if _carry_char_pivot == null or _carry_character == null:
+		return
+
+	_carry_character.player_color = player_color
+	_carry_character.hat_texture = hat_tex
+	_carry_character.player_number = 0
+	_carry_character.play_anim(&"flail")
+
+	_carry_char_pivot.visible = true
+	_carry_char_pivot.rotation = 0.0
+	_swing_angle = 0.0
+	_swing_vel = 0.0
+	_has_prev_pivot_x = false
+
+	if _carry_num_pill != null and _carry_num_label != null:
+		_carry_num_label.text = "#%d" % player_number
+		_carry_num_pill.visible = player_number > 0
+
+	if _has_display_rect:
+		_carry_char_pivot.position = _desired_char_pivot_pos()
+		_prev_pivot_x = _carry_char_pivot.position.x
+		_has_prev_pivot_x = true
+
+	if _carry_char_tween != null and _carry_char_tween.is_valid():
+		_carry_char_tween.kill()
+	_carry_char_pivot.scale = Vector2(CARRY_CHAR_SCALE * 0.65, CARRY_CHAR_SCALE * 0.65)
+	_carry_char_tween = create_tween()
+	_carry_char_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_carry_char_tween.tween_property(
+		_carry_char_pivot,
+		"scale",
+		Vector2(CARRY_CHAR_SCALE, CARRY_CHAR_SCALE),
+		0.20,
+	)
+
+
+func _hide_carry_character() -> void:
+	if _carry_char_tween != null and _carry_char_tween.is_valid():
+		_carry_char_tween.kill()
+	if _carry_char_pivot != null:
+		_carry_char_pivot.visible = false
+		_carry_char_pivot.rotation = 0.0
+	if _carry_character != null:
+		_carry_character.play_anim(&"idle")
+	if _carry_num_pill != null:
+		_carry_num_pill.visible = false
+	_has_prev_pivot_x = false
+	_swing_angle = 0.0
+	_swing_vel = 0.0
+
+
+func _canvas_bounds() -> Vector2:
+	if size.x > 1.0 and size.y > 1.0:
+		return size
+	return get_viewport_rect().size
+
+
+func _desired_char_pivot_pos() -> Vector2:
+	var bounds: Vector2 = _canvas_bounds()
+	var bob: float = sin(_pulse_time * 8.0) * 3.0
+	var max_x: float = maxf(86.0, bounds.x - 86.0)
+	var max_y: float = maxf(68.0, bounds.y - 108.0)
+	var px: float = clampf(_display_rect.get_center().x, 86.0, max_x)
+	var py: float = clampf(_display_rect.position.y - 22.0 + bob, 68.0, max_y)
+	return Vector2(px, py)
 
 
 func set_over_valid_drop(valid: bool) -> void:
@@ -322,6 +411,10 @@ func _update_display_rect(delta: float) -> void:
 		_has_display_rect = false
 		if _carry_panel != null:
 			_carry_panel.visible = false
+		if _carry_char_pivot != null:
+			_carry_char_pivot.visible = false
+		if _carry_num_pill != null:
+			_carry_num_pill.visible = false
 		return
 
 	var goal: Rect2 = _target_local_rect(current)
@@ -333,12 +426,40 @@ func _update_display_rect(delta: float) -> void:
 		_display_rect.position = _display_rect.position.lerp(goal.position, t)
 		_display_rect.size = _display_rect.size.lerp(goal.size, t)
 
-	if _carry_panel != null and _is_carrying:
+	if _is_carrying and _is_carrying_character and _carry_char_pivot != null:
+		_carry_char_pivot.visible = true
+		var pivot_pos: Vector2 = _desired_char_pivot_pos()
+		_carry_char_pivot.position = pivot_pos
+
+		# Springy pendulum swing when the host zips the cursor left/right
+		if _has_prev_pivot_x:
+			var dx: float = pivot_pos.x - _prev_pivot_x
+			_swing_vel += clampf(-dx * 0.16, -20.0, 20.0)
+		_prev_pivot_x = pivot_pos.x
+		_has_prev_pivot_x = true
+
+		var spring_k: float = 42.0
+		var damping: float = 7.5
+		_swing_vel += (-spring_k * _swing_angle - damping * _swing_vel) * delta
+		_swing_angle = clampf(_swing_angle + _swing_vel * delta, -0.45, 0.45)
+		var flail_wiggle: float = sin(_pulse_time * 16.0) * 0.05
+		_carry_char_pivot.rotation = _swing_angle + flail_wiggle
+
+		if _carry_num_pill != null:
+			_carry_num_pill.visible = true
+			var bounds: Vector2 = _canvas_bounds()
+			var pill_sz: Vector2 = _carry_num_pill.size
+			_carry_num_pill.position = Vector2(
+				clampf(pivot_pos.x + 26.0, 10.0, maxf(10.0, bounds.x - pill_sz.x - 10.0)),
+				clampf(pivot_pos.y - pill_sz.y * 0.5 - 6.0, 10.0, maxf(10.0, bounds.y - pill_sz.y - 10.0)),
+			)
+	elif _carry_panel != null and _is_carrying:
 		_carry_panel.visible = true
+		var bounds: Vector2 = _canvas_bounds()
 		var bob: float = sin(_pulse_time * 7.0) * 3.0
 		var badge_size: Vector2 = _carry_panel.size
-		var px: float = clampf(_display_rect.end.x - badge_size.x * 0.35, 12.0, size.x - badge_size.x - 12.0)
-		var py: float = clampf(_display_rect.position.y - badge_size.y - 10.0 + bob, 12.0, size.y - badge_size.y - 12.0)
+		var px: float = clampf(_display_rect.end.x - badge_size.x * 0.35, 12.0, maxf(12.0, bounds.x - badge_size.x - 12.0))
+		var py: float = clampf(_display_rect.position.y - badge_size.y - 10.0 + bob, 12.0, maxf(12.0, bounds.y - badge_size.y - 12.0))
 		_carry_panel.position = Vector2(px, py)
 
 
@@ -368,6 +489,17 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(tri, frame_color)
 	draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), COLOR_INK, 2.0, true)
+
+	# Pinch/grab indicator right above the dangling character's head
+	if _is_carrying and _is_carrying_character and _carry_char_pivot != null and _carry_char_pivot.visible:
+		var grab: Vector2 = _carry_char_pivot.position
+		var pinch: PackedVector2Array = PackedVector2Array([
+			grab + Vector2(0.0, 2.0),
+			grab + Vector2(-12.0, -14.0),
+			grab + Vector2(12.0, -14.0),
+		])
+		draw_colored_polygon(pinch, frame_color)
+		draw_polyline(PackedVector2Array([pinch[0], pinch[1], pinch[2], pinch[0]]), COLOR_INK, 2.0, true)
 
 
 func _build_carry_preview() -> void:
@@ -419,3 +551,38 @@ func _build_carry_preview() -> void:
 	_carry_label.add_theme_font_size_override("font_size", 18)
 	_carry_label.add_theme_color_override("font_color", COLOR_INK)
 	hbox.add_child(_carry_label)
+
+	# Live dangling character preview (used when host picks up a joined player)
+	_carry_char_pivot = Node2D.new()
+	_carry_char_pivot.name = "CarryCharacterPivot"
+	_carry_char_pivot.visible = false
+	_carry_char_pivot.scale = Vector2(CARRY_CHAR_SCALE, CARRY_CHAR_SCALE)
+	add_child(_carry_char_pivot)
+
+	_carry_character = CHARACTER_SCENE.instantiate() as PartyCharacter
+	_carry_character.player_number = 0
+	_carry_character.initial_animation = &"flail"
+	# Offset feet down by CARRY_CHAR_GRAB_Y so (0, 0) of pivot sits on top of head (256, 144).
+	_carry_character.position = Vector2(0.0, CARRY_CHAR_GRAB_Y)
+	_carry_char_pivot.add_child(_carry_character)
+
+	_carry_num_pill = PanelContainer.new()
+	_carry_num_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_carry_num_pill.visible = false
+	var pill_style: StyleBoxFlat = StyleBoxFlat.new()
+	pill_style.bg_color = COLOR_BADGE_BG
+	pill_style.border_color = COLOR_CARRYING
+	pill_style.set_border_width_all(2)
+	pill_style.set_corner_radius_all(9)
+	pill_style.content_margin_left = 7
+	pill_style.content_margin_right = 7
+	pill_style.content_margin_top = 2
+	pill_style.content_margin_bottom = 2
+	_carry_num_pill.add_theme_stylebox_override("panel", pill_style)
+	add_child(_carry_num_pill)
+
+	_carry_num_label = Label.new()
+	_carry_num_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_carry_num_label.add_theme_font_size_override("font_size", 16)
+	_carry_num_label.add_theme_color_override("font_color", COLOR_INK)
+	_carry_num_pill.add_child(_carry_num_label)

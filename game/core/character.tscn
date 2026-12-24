@@ -2,10 +2,12 @@
 
 [ext_resource type="Script" uid="uid://7phj6g7fypim" path="res://core/character.gd" id="1_script"]
 [ext_resource type="SpriteFrames" path="res://art/characters/blob/blob_body.tres" id="2_body"]
+[ext_resource type="SpriteFrames" path="res://art/characters/blob/blob_face.tres" id="3_face"]
 
 [node name="Character" type="Node2D" unique_id=2077370303]
 script = ExtResource("1_script")
 body_frames = ExtResource("2_body")
+face_frames = ExtResource("3_face")
 hat_frame_offsets = {
 &"dance": [Vector2(-1.21, -3.37), Vector2(-1.15, -9.23), Vector2(-3.32, -7.2), Vector2(-8.38, 14.78), Vector2(0, 0), Vector2(-0.64, 8.9), Vector2(-1.41, 17.29), Vector2(35.12, 0.32), Vector2(35.12, -4.08), Vector2(35.12, -4.08), Vector2(-1.41, 17.29), Vector2(-1.41, 17.29), Vector2(-52.33, 1.06), Vector2(-52.33, -3.34), Vector2(-52.33, -3.34), Vector2(-1.41, 17.29)],
 &"idle": [Vector2(0, 0), Vector2(-1.35, 9.5)],
@@ -18,6 +20,11 @@ scale = Vector2(0.5, 0.5)
 [node name="BodySprite" type="AnimatedSprite2D" parent="Visual" unique_id=2121118402]
 sprite_frames = ExtResource("2_body")
 animation = &"idle"
+offset = Vector2(0, -208)
+
+[node name="FaceSprite" type="AnimatedSprite2D" parent="Visual"]
+visible = false
+sprite_frames = ExtResource("3_face")
 offset = Vector2(0, -208)
 
 [node name="HatAnchor" type="Marker2D" parent="Visual" unique_id=1309378161]

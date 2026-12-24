@@ -1,0 +1,14 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_face.svg" id="1_flail_face"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_flail_face")
+}],
+"loop": true,
+"name": &"flail",
+"speed": 12.0
+}]
