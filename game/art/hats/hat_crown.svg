@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="256" height="256" viewBox="0 0 256 256" version="1.1" xmlns="http://www.w3.org/2000/svg" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;">
+  <g>
+    <!-- Crown body -->
+    <path d="M84,188 L76,120 L104,148 L128,106 L152,148 L180,120 L172,188 C158,195 98,195 84,188 Z" style="fill:#e2b629;stroke:#000000;stroke-width:3px;"/>
+    <!-- Base band -->
+    <path d="M84,174 C100,180 156,180 172,174 L172,188 C156,195 100,195 84,188 Z" style="fill:#e6aa68;stroke:#000000;stroke-width:2.5px;"/>
+    <!-- Jewels -->
+    <circle cx="128" cy="162" r="7" style="fill:#ca3c25;stroke:#000000;stroke-width:2px;"/>
+    <circle cx="102" cy="164" r="5.5" style="fill:#4d7298;stroke:#000000;stroke-width:2px;"/>
+    <circle cx="154" cy="164" r="5.5" style="fill:#7fb069;stroke:#000000;stroke-width:2px;"/>
+    <!-- Tips -->
+    <circle cx="76" cy="118" r="5" style="fill:#fffbbd;stroke:#000000;stroke-width:2px;"/>
+    <circle cx="128" cy="103" r="6" style="fill:#fffbbd;stroke:#000000;stroke-width:2px;"/>
+    <circle cx="180" cy="118" r="5" style="fill:#fffbbd;stroke:#000000;stroke-width:2px;"/>
+  </g>
+</svg>

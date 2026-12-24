@@ -1,10 +1,158 @@
-[gd_resource type="SpriteFrames" load_steps=3 format=3]
+[gd_resource type="SpriteFrames" format=3 uid="uid://dutqx7s0rjma2"]
 
-[ext_resource type="Texture2D" path="res://art/characters/blob/blob_idle_01.svg" id="1_idle01"]
-[ext_resource type="Texture2D" path="res://art/characters/blob/blob_idle_02.svg" id="2_idle02"]
+[ext_resource type="Texture2D" uid="uid://ct6r1k2nae82v" path="res://art/characters/blob/idle_animation/blob_idle_01.svg" id="1_idle01"]
+[ext_resource type="Texture2D" uid="uid://cf5y5bm7l2jjb" path="res://art/characters/blob/idle_animation/blob_idle_02.svg" id="2_idle02"]
+[ext_resource type="Texture2D" uid="uid://xylg8pv16jrp" path="res://art/characters/blob/run_animation/blob_run_01.svg" id="3_run01"]
+[ext_resource type="Texture2D" uid="uid://cxfveyl6bdjy0" path="res://art/characters/blob/run_animation/blob_run_02.svg" id="4_run02"]
+[ext_resource type="Texture2D" uid="uid://c5gobqhns1s7q" path="res://art/characters/blob/run_animation/blob_run_03.svg" id="5_run03"]
+[ext_resource type="Texture2D" uid="uid://4svklow735ep" path="res://art/characters/blob/run_animation/blob_run_04.svg" id="6_run04"]
+[ext_resource type="Texture2D" uid="uid://dmeeif2p12ch7" path="res://art/characters/blob/run_animation/blob_run_05.svg" id="7_run05"]
+[ext_resource type="Texture2D" uid="uid://c3d2daokvmmp7" path="res://art/characters/blob/run_animation/blob_run_06.svg" id="8_run06"]
+[ext_resource type="Texture2D" uid="uid://3k5awaekf1vf" path="res://art/characters/blob/run_animation/blob_run_07.svg" id="9_run07"]
+[ext_resource type="Texture2D" uid="uid://brr2svxl0uat3" path="res://art/characters/blob/run_animation/blob_run_08.svg" id="10_run08"]
+[ext_resource type="Texture2D" uid="uid://cv7654lb6te0m" path="res://art/characters/blob/dance_animation/blob_dance_01.svg" id="11_dance01"]
+[ext_resource type="Texture2D" uid="uid://cbe7gmkgf864n" path="res://art/characters/blob/dance_animation/blob_dance_02.svg" id="12_dance02"]
+[ext_resource type="Texture2D" uid="uid://dag6dulpqwpwk" path="res://art/characters/blob/dance_animation/blob_dance_03.svg" id="13_dance03"]
+[ext_resource type="Texture2D" uid="uid://cd1d5bgqqyfkx" path="res://art/characters/blob/dance_animation/blob_dance_04.svg" id="14_dance04"]
+[ext_resource type="Texture2D" uid="uid://dhbosjb5f8lgb" path="res://art/characters/blob/dance_animation/blob_dance_05.svg" id="15_dance05"]
+[ext_resource type="Texture2D" uid="uid://mbp31pwo1ldc" path="res://art/characters/blob/dance_animation/blob_dance_06.svg" id="16_dance06"]
+[ext_resource type="Texture2D" uid="uid://dovmv8mn2ydnn" path="res://art/characters/blob/dance_animation/blob_dance_07.svg" id="17_dance07"]
+[ext_resource type="Texture2D" uid="uid://cxcwff3o6xuqt" path="res://art/characters/blob/dance_animation/blob_dance_08.svg" id="18_dance08"]
+[ext_resource type="Texture2D" uid="uid://dvm4x22pquycj" path="res://art/characters/blob/dance_animation/blob_dance_09.svg" id="19_dance09"]
+[ext_resource type="Texture2D" uid="uid://bg35tn2evsuab" path="res://art/characters/blob/dance_animation/blob_dance_10.svg" id="20_dance10"]
+[ext_resource type="Texture2D" uid="uid://b8ipaitncm3g2" path="res://art/characters/blob/dance_animation/blob_dance_11.svg" id="21_dance11"]
+[ext_resource type="Texture2D" uid="uid://bra13wxcla4i4" path="res://art/characters/blob/dance_animation/blob_dance_12.svg" id="22_dance12"]
+[ext_resource type="Texture2D" uid="uid://b8edsekalrv66" path="res://art/characters/blob/dance_animation/blob_dance_13.svg" id="23_dance13"]
+[ext_resource type="Texture2D" uid="uid://b1lss52t5ec5f" path="res://art/characters/blob/dance_animation/blob_dance_14.svg" id="24_dance14"]
+[ext_resource type="Texture2D" uid="uid://d3rwxfee127cp" path="res://art/characters/blob/dance_animation/blob_dance_15.svg" id="25_dance15"]
+[ext_resource type="Texture2D" uid="uid://blsxfxrds8vgf" path="res://art/characters/blob/dance_animation/blob_dance_16.svg" id="26_dance16"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_01.svg" id="27_flail01"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_02.svg" id="28_flail02"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_03.svg" id="29_flail03"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_04.svg" id="30_flail04"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_05.svg" id="31_flail05"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_06.svg" id="32_flail06"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/flail_animation/blob_flail_07.svg" id="33_flail07"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_jump_01.svg" id="34_jump01"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_jump_02.svg" id="35_jump02"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_peak_01.svg" id="36_peak01"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_fall_01.svg" id="37_fall01"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_fall_02.svg" id="38_fall02"]
+[ext_resource type="Texture2D" path="res://art/characters/blob/jump_animation/blob_land_01.svg" id="39_land01"]
 
 [resource]
 animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("11_dance01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12_dance02")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_dance03")
+}, {
+"duration": 1.0,
+"texture": ExtResource("14_dance04")
+}, {
+"duration": 1.0,
+"texture": ExtResource("15_dance05")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_dance06")
+}, {
+"duration": 1.0,
+"texture": ExtResource("17_dance07")
+}, {
+"duration": 1.0,
+"texture": ExtResource("18_dance08")
+}, {
+"duration": 1.0,
+"texture": ExtResource("19_dance09")
+}, {
+"duration": 1.0,
+"texture": ExtResource("20_dance10")
+}, {
+"duration": 1.0,
+"texture": ExtResource("21_dance11")
+}, {
+"duration": 1.0,
+"texture": ExtResource("22_dance12")
+}, {
+"duration": 1.0,
+"texture": ExtResource("23_dance13")
+}, {
+"duration": 1.0,
+"texture": ExtResource("24_dance14")
+}, {
+"duration": 1.0,
+"texture": ExtResource("25_dance15")
+}, {
+"duration": 1.0,
+"texture": ExtResource("26_dance16")
+}],
+"loop": 1,
+"name": &"dance",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("37_fall01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("38_fall02")
+}],
+"loop": 1,
+"name": &"fall",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("27_flail01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("28_flail02")
+}, {
+"duration": 1.0,
+"texture": ExtResource("29_flail03")
+}, {
+"duration": 1.0,
+"texture": ExtResource("27_flail01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("28_flail02")
+}, {
+"duration": 1.0,
+"texture": ExtResource("29_flail03")
+}, {
+"duration": 0.55,
+"texture": ExtResource("30_flail04")
+}, {
+"duration": 1.0,
+"texture": ExtResource("31_flail05")
+}, {
+"duration": 1.0,
+"texture": ExtResource("32_flail06")
+}, {
+"duration": 1.0,
+"texture": ExtResource("33_flail07")
+}, {
+"duration": 1.0,
+"texture": ExtResource("31_flail05")
+}, {
+"duration": 1.0,
+"texture": ExtResource("32_flail06")
+}, {
+"duration": 1.0,
+"texture": ExtResource("33_flail07")
+}, {
+"duration": 0.55,
+"texture": ExtResource("30_flail04")
+}],
+"loop": 1,
+"name": &"flail",
+"speed": 12.0
+}, {
 "frames": [{
 "duration": 1.0,
 "texture": ExtResource("1_idle01")
@@ -12,7 +160,63 @@ animations = [{
 "duration": 1.0,
 "texture": ExtResource("2_idle02")
 }],
-"loop": true,
+"loop": 1,
 "name": &"idle",
 "speed": 6.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("34_jump01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("35_jump02")
+}],
+"loop": 1,
+"name": &"jump",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("39_land01")
+}],
+"loop": 0,
+"name": &"land",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("36_peak01")
+}],
+"loop": 0,
+"name": &"peak",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("3_run01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_run02")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_run03")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6_run04")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_run05")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_run06")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_run07")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_run08")
+}],
+"loop": 1,
+"name": &"run",
+"speed": 10.0
 }]

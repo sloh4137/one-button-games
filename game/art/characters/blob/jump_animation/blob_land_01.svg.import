@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://y832pkhsyixu"
-path="res://.godot/imported/blob_idle_02.svg-f7740eaa64652b6cf2a6369a962993e5.ctex"
+uid="uid://bgk0hu6m07n7c"
+path="res://.godot/imported/blob_land_01.svg-ca3786c4adf1226e1ee940671bfae81c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/characters/blob/blob_idle_02.svg"
-dest_files=["res://.godot/imported/blob_idle_02.svg-f7740eaa64652b6cf2a6369a962993e5.ctex"]
+source_file="res://art/characters/blob/jump_animation/blob_land_01.svg"
+dest_files=["res://.godot/imported/blob_land_01.svg-ca3786c4adf1226e1ee940671bfae81c.ctex"]
 
 [params]
 

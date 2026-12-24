@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ctmfrnj8igd6q"
-path="res://.godot/imported/blob_idle_01.svg-d99e805b64af3762a69a796a9cdcaeec.ctex"
+uid="uid://cxcwff3o6xuqt"
+path="res://.godot/imported/blob_dance_08.svg-9fdb690671609cbbb1d1a2404141cedb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/characters/blob/blob_idle_01.svg"
-dest_files=["res://.godot/imported/blob_idle_01.svg-d99e805b64af3762a69a796a9cdcaeec.ctex"]
+source_file="res://art/characters/blob/dance_animation/blob_dance_08.svg"
+dest_files=["res://.godot/imported/blob_dance_08.svg-9fdb690671609cbbb1d1a2404141cedb.ctex"]
 
 [params]
 
