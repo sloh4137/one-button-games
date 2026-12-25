@@ -12,9 +12,6 @@ extends Minigame
 const RUNNER_LANE_SCENE: PackedScene = preload("res://minigames/runner/runner_rows/runner_lane.tscn")
 const FONT_BOLD: Font = preload("res://art/fonts/sour_gummy_bold.tres")
 
-const HUD_BG: Color = Color(0.10, 0.11, 0.15, 0.86)
-const HUD_BORDER: Color = Color(0.38, 0.44, 0.56, 0.95)
-const TEXT_LIGHT: Color = Color(0.96, 0.97, 0.99, 1.0)
 const TEXT_GOLD: Color = Color("#f2c94c")
 const TEXT_CORAL: Color = Color("#ff6b57")
 const TEXT_GREEN: Color = Color("#6be072")
@@ -27,7 +24,6 @@ var course: RunnerCourse = null
 
 var _split: SplitScreen = null
 var _hud_layer: CanvasLayer = null
-var _hud_status_label: Label = null
 var _banner_panel: PanelContainer = null
 var _banner_label: Label = null
 var _banner_tween: Tween = null
@@ -94,7 +90,6 @@ func setup(players: Array[Player], p_options: Dictionary = {}) -> void:
 			var bot_seed: int = course.course_seed * 31 + p.pid * 97 + 13 if course_seed != 0 else 0
 			_bots[p.pid] = RunnerBot.new(p.pid, bot_seed)
 
-	_refresh_hud()
 	_refresh_leftover()
 
 
@@ -161,7 +156,6 @@ func start() -> void:
 
 	# If a player was already holding their button right as GO fired, arm nothing
 	# until a fresh press (consistent with jump-buffer no-auto-pogo rule).
-	_refresh_hud()
 
 
 func _exit_tree() -> void:
@@ -239,8 +233,6 @@ func _physics_process(delta: float) -> void:
 
 	if not tick_hits.is_empty():
 		_process_eliminations(tick_hits)
-
-	_refresh_hud()
 
 	# Check round-end conditions (Section 6a).
 	var alive_count: int = _get_alive_count()
@@ -508,39 +500,6 @@ func _build_scene_tree() -> void:
 	_hud_layer.layer = 5
 	add_child(_hud_layer)
 
-	# Compact top-center pill so all rows remain visible edge-to-edge.
-	var top_margin: MarginContainer = MarginContainer.new()
-	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_margin.add_theme_constant_override("margin_top", 8)
-	_hud_layer.add_child(top_margin)
-
-	var top_center: CenterContainer = CenterContainer.new()
-	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_margin.add_child(top_center)
-
-	var pill_style: StyleBoxFlat = StyleBoxFlat.new()
-	pill_style.bg_color = HUD_BG
-	pill_style.border_color = HUD_BORDER
-	pill_style.set_border_width_all(2)
-	pill_style.set_corner_radius_all(12)
-	pill_style.content_margin_left = 18
-	pill_style.content_margin_right = 18
-	pill_style.content_margin_top = 5
-	pill_style.content_margin_bottom = 5
-
-	var pill: PanelContainer = PanelContainer.new()
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override("panel", pill_style)
-	top_center.add_child(pill)
-
-	_hud_status_label = Label.new()
-	_hud_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_status_label.add_theme_font_override("font", FONT_BOLD)
-	_hud_status_label.add_theme_font_size_override("font_size", 20)
-	_hud_status_label.add_theme_color_override("font_color", TEXT_LIGHT)
-	pill.add_child(_hud_status_label)
-
 	# Center announcement banner (hidden until "LAST 3 LEFT!" or finish).
 	var mid_center: CenterContainer = CenterContainer.new()
 	mid_center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -571,31 +530,16 @@ func _build_scene_tree() -> void:
 	_banner_panel.add_child(_banner_label)
 
 
-func _refresh_hud() -> void:
-	if _hud_status_label == null:
-		return
-	var rem: float = maxf(0.0, _round_duration - _elapsed)
-	var alive_count: int = _get_alive_count()
-	var spd_mult: float = _speed / maxf(1.0, course.base_speed)
-	var mode_tag: String = "RUNNER ROWS (PRACTICE · NO PTS)" if _is_practice else "RUNNER ROWS"
-	_hud_status_label.text = "%s   ·   Alive: %d / %d   ·   Time: %.1fs   ·   Speed: %.2f×" % [
-		mode_tag,
-		alive_count,
-		active_players.size(),
-		rem,
-		spd_mult,
-	]
-
-
 func _refresh_leftover() -> void:
 	if _split == null:
 		return
 	var alive_count: int = _get_alive_count()
+	var title_tag: String = "RUNNER ROWS (PRACTICE)" if _is_practice else "RUNNER ROWS"
 	var lines: PackedStringArray = PackedStringArray([
 		"%d / %d Alive" % [alive_count, active_players.size()],
 		"Tap = Low Jump · Hold = High Jump",
 	])
-	_split.set_leftover_info("RUNNER ROWS", lines)
+	_split.set_leftover_info(title_tag, lines)
 
 
 func _show_banner(text: String, accent: Color) -> void:
