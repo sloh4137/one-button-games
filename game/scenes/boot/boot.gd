@@ -79,7 +79,7 @@ func _build_continue_prompt(summary: Dictionary) -> void:
 	_add_choice(vbox, "new_party", "Start New Party", "Clear saved party and open the Join Screen", ACCENT_CORAL)
 
 	var hint: Label = Label.new()
-	hint.text = "HOST: Use Arrows / D-pad + Enter / A"
+	hint.text = "HOST: Mouse / Arrows / D-pad + Click / Enter / A"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 17)
 	hint.add_theme_color_override("font_color", INK_MUTED)

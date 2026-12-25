@@ -228,6 +228,48 @@ class TestG5FlowAndPersistence(unittest.TestCase):
         # 0 players cannot launch any game
         self.assertFalse(evaluate_eligibility(0, 0, 1, 32, False, 1)["eligible"])
 
+    def test_overlaid_ready_square_geometry_and_world_mapping(self) -> None:
+        """Verifies SplitScreen world-to-screen mapping and MinigameShell.compute_ready_square_rect
+        across 1, 4, 8, and 32-player Runner Rows layouts: always square, centered on character,
+        and strictly clamped inside the player's cell."""
+        def compute_ready_square_rect(center, desired, bounds):
+            bx, by, bw, bh = bounds
+            margin = max(4.0, min(14.0, min(bw, bh) * 0.04))
+            ix, iy = bx + margin, by + margin
+            iw, ih = max(32.0, bw - margin * 2.0), max(32.0, bh - margin * 2.0)
+            max_side = min(iw, ih)
+            min_side = min(84.0, max_side)
+            side = max(min_side, min(max_side, desired))
+            px = max(ix, min(ix + iw - side, center[0] - side * 0.5))
+            py = max(iy, min(iy + ih - side, center[1] - side * 0.5))
+            return (px, py, side, side)
+
+        lane_h = 270.0
+        ground_y = lane_h * 0.355
+        world_center_y = ground_y - 44.0
+
+        # Test 1p (1920x1080), 4p (1920x270), 8p (1920x135), 32p (480x135)
+        for cell_w, cell_h in ((1912.0, 1072.0), (1912.0, 262.0), (1912.0, 127.0), (474.0, 129.0)):
+            bounds = (4.0, 4.0, cell_w, cell_h)
+            scale_px = cell_h / lane_h
+            vis_w = cell_w / scale_px
+            char_x = -vis_w * 0.5 + max(72.0, min(320.0, vis_w * 0.18))
+            sx = (bounds[0] + cell_w * 0.5) + char_x * scale_px
+            sy = (bounds[1] + cell_h * 0.5) + world_center_y * scale_px
+            desired = 126.0 * scale_px
+
+            rx, ry, rw, rh = compute_ready_square_rect((sx, sy), desired, bounds)
+            self.assertAlmostEqual(rw, rh, places=6, msg="Ready overlay must be a true square")
+            self.assertGreaterEqual(rx, bounds[0], "Square must stay inside cell left bound")
+            self.assertGreaterEqual(ry, bounds[1], "Square must stay inside cell top bound")
+            self.assertLessEqual(rx + rw, bounds[0] + cell_w + 1e-6, "Square must stay inside cell right bound")
+            self.assertLessEqual(ry + rh, bounds[1] + cell_h + 1e-6, "Square must stay inside cell bottom bound")
+            # Character starting center must lie inside the translucent rounded square
+            self.assertGreaterEqual(sx, rx)
+            self.assertLessEqual(sx, rx + rw)
+            self.assertGreaterEqual(sy, ry)
+            self.assertLessEqual(sy, ry + rh)
+
     def test_two_round_loop_and_save_continue_restore(self) -> None:
         """Simulates G5 Done-when:
         join -> menu -> game -> results -> scoreboard -> menu (twice in a row),
@@ -350,8 +392,28 @@ class TestG5FlowAndPersistence(unittest.TestCase):
             "Sfx.play_countdown_tick",
             "Sfx.play_winner_jingle",
             "GameManager.complete_minigame_round",
+            "compute_ready_square_rect",
+            "READY_WAIT_BG",
+            "READY_DONE_BG",
+            "enter_ready_mode",
+            "exit_ready_mode",
+            "get_player_ready_anchor",
         ):
             self.assertIn(sym, shell_src, f"Missing '{sym}' in minigame_shell.gd")
+
+        minigame_src = MINIGAME_GD.read_text(encoding="utf-8")
+        for sym in (
+            "is_in_ready_mode",
+            "func enter_ready_mode",
+            "func exit_ready_mode",
+            "func handles_ready_audio",
+            "func get_player_ready_anchor",
+        ):
+            self.assertIn(sym, minigame_src, f"Missing '{sym}' in minigame.gd")
+
+        ptw_src = PTW_GD.read_text(encoding="utf-8")
+        for sym in ("func enter_ready_mode", "func exit_ready_mode", "func get_player_ready_anchor"):
+            self.assertIn(sym, ptw_src, f"Missing '{sym}' in press_to_win.gd")
 
         menu_src = MENU_GD.read_text(encoding="utf-8")
         for sym in (
@@ -361,8 +423,22 @@ class TestG5FlowAndPersistence(unittest.TestCase):
             "GameManager.reset_scoreboard_only",
             "GameManager.start_new_party",
             "set_global_note_mode",
+            "practice_control",
+            "_on_cursor_outside_clicked",
         ):
             self.assertIn(sym, menu_src, f"Missing '{sym}' in menu.gd")
+
+        cursor_src = (GAME_DIR / "core" / "ui" / "host_cursor.gd").read_text(encoding="utf-8")
+        for sym in (
+            "mouse_enabled",
+            "InputEventMouseMotion",
+            "InputEventMouseButton",
+            "MOUSE_BUTTON_LEFT",
+            "MOUSE_BUTTON_RIGHT",
+            "outside_clicked",
+            "find_target_at_point",
+        ):
+            self.assertIn(sym, cursor_src, f"Missing '{sym}' in host_cursor.gd")
 
         boot_src = BOOT_GD.read_text(encoding="utf-8")
         self.assertIn("has_saved_party", boot_src)

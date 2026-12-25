@@ -28,9 +28,11 @@ class PlayerTile extends RefCounted:
 	var player: Player = null
 	var panel: PanelContainer = null
 	var style: StyleBoxFlat = null
+	var mount: Control = null
 	var character: PartyCharacter = null
 	var badge_label: Label = null
 	var time_label: Label = null
+	var ready_tween: Tween = null
 
 
 class PodTeamBox extends RefCounted:
@@ -89,6 +91,49 @@ func setup(players: Array[Player], p_options: Dictionary = {}) -> void:
 	_build_ui()
 
 
+func enter_ready_mode() -> void:
+	super.enter_ready_mode()
+	if not Players.player_pressed.is_connected(_on_player_pressed):
+		Players.player_pressed.connect(_on_player_pressed)
+	if _headline_label != null:
+		_headline_label.text = "READY CHECK — TAP YOUR BUTTON!"
+		_headline_label.add_theme_color_override("font_color", INK_DARK)
+
+
+func exit_ready_mode() -> void:
+	super.exit_ready_mode()
+	if _headline_label != null:
+		_headline_label.text = "GET READY..."
+		_headline_label.add_theme_color_override("font_color", INK_DARK)
+	for tile_var: Variant in _tiles.values():
+		var tile: PlayerTile = tile_var as PlayerTile
+		if tile == null:
+			continue
+		if tile.ready_tween != null and tile.ready_tween.is_valid():
+			tile.ready_tween.kill()
+		if tile.character != null and is_instance_valid(tile.character):
+			tile.character.position.y = 0.0
+			tile.character.play_anim(&"idle")
+
+
+func get_player_ready_anchor(pid: int) -> Dictionary:
+	var tile: PlayerTile = _tiles.get(pid, null) as PlayerTile
+	if tile == null or tile.panel == null or tile.mount == null:
+		return {}
+	var bounds: Rect2 = tile.panel.get_global_rect()
+	var mount_rect: Rect2 = tile.mount.get_global_rect()
+	if bounds.size.x <= 1.0 or bounds.size.y <= 1.0:
+		return {}
+	var center: Vector2 = mount_rect.get_center() if (mount_rect.size.x > 1.0 and mount_rect.size.y > 1.0) else bounds.get_center()
+	var raw_side: float = minf(mount_rect.size.x, mount_rect.size.y) * 0.88 if (mount_rect.size.x > 1.0 and mount_rect.size.y > 1.0) else minf(bounds.size.x, bounds.size.y) * 0.72
+	var side: float = minf(raw_side, 240.0)
+	return {
+		"center": center,
+		"size": side,
+		"bounds": bounds,
+	}
+
+
 func start() -> void:
 	super.start()
 	if not Players.player_pressed.is_connected(_on_player_pressed):
@@ -142,7 +187,29 @@ func bot_think(pid: int, _delta: float) -> void:
 
 
 func _on_player_pressed(pid: int) -> void:
-	if not is_running or not _tiles.has(pid):
+	if not _tiles.has(pid):
+		return
+	if is_in_ready_mode:
+		var ready_tile: PlayerTile = _tiles[pid] as PlayerTile
+		if ready_tile != null and ready_tile.character != null and is_instance_valid(ready_tile.character):
+			if ready_tile.ready_tween != null and ready_tile.ready_tween.is_valid():
+				ready_tile.ready_tween.kill()
+			ready_tile.character.position.y = 0.0
+			ready_tile.character.play_anim(&"jump")
+			var tw: Tween = create_tween()
+			ready_tile.ready_tween = tw
+			tw.tween_property(ready_tile.character, "position:y", -32.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_callback(func() -> void:
+				if is_instance_valid(ready_tile.character):
+					ready_tile.character.play_anim(&"fall")
+			)
+			tw.tween_property(ready_tile.character, "position:y", 0.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(func() -> void:
+				if is_instance_valid(ready_tile.character):
+					ready_tile.character.play_anim(&"idle")
+			)
+		return
+	if not is_running:
 		return
 	if _press_times.has(pid):
 		return
@@ -529,6 +596,7 @@ func _build_player_tile(p: Player, char_scale: float) -> PlayerTile:
 	mount.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mount.custom_minimum_size = Vector2(80, 96)
 	vbox.add_child(mount)
+	tile.mount = mount
 
 	var anchor: Node2D = Node2D.new()
 	anchor.scale = Vector2(char_scale, char_scale)

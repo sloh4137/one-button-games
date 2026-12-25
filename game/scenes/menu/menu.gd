@@ -2,7 +2,7 @@ class_name MainMenu
 extends Control
 ## Host-only Main Menu & Mini-Game Picker (game-plan Sections 3a, 4a, 4d, 4e, G5).
 ##
-## Driven exclusively by the host controller (keyboard arrows/Enter/Backspace
+## Driven by the host controller (mouse, keyboard arrows/Enter/Backspace,
 ## or Bluetooth gamepad D-pad/stick + A/B) via HostCursor.
 ##   - Lists every MinigameInfo registered in MinigameRegistry
 ##   - Greys out games whose player count or full-pod count requirements aren't met
@@ -44,6 +44,9 @@ class GameCardWidget extends RefCounted:
 	var panel: PanelContainer = null
 	var style: StyleBoxFlat = null
 	var status_badge: Label = null
+	var practice_btn: PanelContainer = null
+	var practice_style: StyleBoxFlat = null
+	var practice_hovered: bool = false
 
 
 var _cursor: HostCursor = null
@@ -97,6 +100,24 @@ func _connect_signals() -> void:
 	_cursor.confirm_pressed.connect(_on_cursor_confirm_pressed)
 	_cursor.back_pressed.connect(_on_cursor_back_pressed)
 	_cursor.practice_pressed.connect(_on_cursor_practice_pressed)
+	_cursor.outside_clicked.connect(_on_cursor_outside_clicked)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _modal_mode == "none":
+		var changed: bool = false
+		for gc: GameCardWidget in _game_cards:
+			var over: bool = (
+				gc.eligible
+				and gc.practice_btn != null
+				and gc.practice_btn.is_visible_in_tree()
+				and Rect2(Vector2.ZERO, gc.practice_btn.size).has_point(gc.practice_btn.get_local_mouse_position())
+			)
+			if gc.practice_hovered != over:
+				gc.practice_hovered = over
+				changed = true
+		if changed:
+			_refresh_focus_styles()
 
 
 func _snap_initial_cursor() -> void:
@@ -172,7 +193,7 @@ func _build_ui() -> void:
 	vbox.add_child(_build_action_bar())
 
 	_status_label = Label.new()
-	_status_label.text = "Host Controller: Arrows / D-pad to choose  ·  Enter / A: Play  ·  X / P: Practice (30s, No Points)"
+	_status_label.text = "Host: Mouse / Arrows / D-pad to choose  ·  Click / Enter / A: Play  ·  Practice / X / P: Practice (30s, No Points)"
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_label.add_theme_font_size_override("font_size", 18)
 	_status_label.add_theme_color_override("font_color", INK_MUTED)
@@ -214,7 +235,7 @@ func _build_header() -> Control:
 	left.add_child(_summary_label)
 
 	var right: Label = Label.new()
-	right.text = "HOST ONLY\nA / Enter: Play  ·  X / P: Practice"
+	right.text = "HOST ONLY\nClick / Enter / A: Play  ·  X / P: Practice"
 	right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	right.add_theme_font_override("font", FONT_BOLD)
@@ -303,6 +324,19 @@ func _build_game_card(info: MinigameInfo) -> GameCardWidget:
 	range_lbl.add_theme_font_size_override("font_size", 16)
 	range_lbl.add_theme_color_override("font_color", INK_MUTED)
 	bottom.add_child(range_lbl)
+
+	gc.practice_style = _make_box(Color(0.30, 0.45, 0.60, 0.14), ACCENT_BLUE, 2, 10, 12, 4)
+	gc.practice_btn = PanelContainer.new()
+	gc.practice_btn.name = "PracticeBtn_%s" % info.id
+	gc.practice_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gc.practice_btn.add_theme_stylebox_override("panel", gc.practice_style)
+	var prac_lbl: Label = Label.new()
+	prac_lbl.text = "PRACTICE"
+	prac_lbl.add_theme_font_override("font", FONT_BOLD)
+	prac_lbl.add_theme_font_size_override("font_size", 15)
+	prac_lbl.add_theme_color_override("font_color", ACCENT_BLUE)
+	gc.practice_btn.add_child(prac_lbl)
+	bottom.add_child(gc.practice_btn)
 
 	gc.status_badge = Label.new()
 	gc.status_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -507,6 +541,8 @@ func _refresh_all() -> void:
 
 		if gc.eligible:
 			gc.panel.modulate = Color.WHITE
+			if gc.practice_btn != null:
+				gc.practice_btn.visible = true
 			if pods_badge != "":
 				gc.status_badge.text = "%s · READY ▶" % pods_badge
 			else:
@@ -514,6 +550,9 @@ func _refresh_all() -> void:
 			gc.status_badge.add_theme_color_override("font_color", ACCENT_GREEN)
 		else:
 			gc.panel.modulate = Color(0.76, 0.76, 0.76, 0.80)
+			if gc.practice_btn != null:
+				gc.practice_btn.visible = false
+				gc.practice_hovered = false
 			gc.status_badge.text = gc.reason
 			gc.status_badge.add_theme_color_override("font_color", ACCENT_CORAL)
 
@@ -549,7 +588,7 @@ func _register_targets() -> void:
 			"minigame",
 			gc.panel,
 			true,
-			{"info": gc.info, "card": gc},
+			{"info": gc.info, "card": gc, "practice_control": gc.practice_btn},
 		))
 
 	for aid: String in ["act_join", "act_scoreboard", "act_settings", "act_split_test", "act_tester"]:
@@ -573,6 +612,8 @@ func _refresh_focus_styles() -> void:
 		else:
 			gc.style.bg_color = CARD_BG
 			gc.style.border_color = BORDER_SUBTLE
+		if gc.practice_style != null:
+			gc.practice_style.bg_color = Color(0.30, 0.45, 0.60, 0.30) if gc.practice_hovered else Color(0.30, 0.45, 0.60, 0.14)
 
 	for aid_var: Variant in _action_panels.keys():
 		var aid: String = String(aid_var)
@@ -602,7 +643,7 @@ func _on_cursor_focus_changed(target: HostCursor.Target) -> void:
 		var gc: GameCardWidget = target.meta.get("card", null) as GameCardWidget
 		if gc != null:
 			if gc.eligible:
-				_status_label.text = "%s — Enter / A: Play (Scored)  ·  X / P: Practice (30s, No Points)" % gc.info.title
+				_status_label.text = "%s — Click / Enter / A: Play (Scored)  ·  Practice / X / P: Practice (30s, No Points)" % gc.info.title
 			else:
 				_status_label.text = "%s is unavailable: %s (use Join / Edit Players to add players)" % [gc.info.title, gc.reason]
 
@@ -652,6 +693,17 @@ func _on_cursor_back_pressed(_target: HostCursor.Target) -> void:
 	elif _modal_mode == "settings":
 		Sfx.play_degree(0, 4, 0.04)
 		_close_modals()
+
+
+func _on_cursor_outside_clicked(_global_pos: Vector2) -> void:
+	if _modal_mode == "confirm" and _confirm_card != null:
+		if not Rect2(Vector2.ZERO, _confirm_card.size).has_point(_confirm_card.get_local_mouse_position()):
+			Sfx.play_degree(0, 4, 0.04)
+			_open_settings_modal()
+	elif _modal_mode == "settings" and _settings_card != null:
+		if not Rect2(Vector2.ZERO, _settings_card.size).has_point(_settings_card.get_local_mouse_position()):
+			Sfx.play_degree(0, 4, 0.04)
+			_close_modals()
 
 
 func _on_cursor_practice_pressed(target: HostCursor.Target) -> void:

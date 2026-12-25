@@ -3,10 +3,11 @@ extends Control
 ## Reusable host-controller cursor for menus and the Join Screen.
 ##
 ## Drives spatial navigation from the locked-down host_* actions (keyboard arrows,
-## Enter, Backspace, or Bluetooth gamepad D-pad / left stick / A / B).
+## Enter, Backspace, or Bluetooth gamepad D-pad / left stick / A / B) as well as
+## mouse hover, click, drag-and-drop, and right-click back.
 ## Supports both:
-##   1. Tap Confirm to pick up -> move -> Tap Confirm to drop (or Back to cancel)
-##   2. Hold Confirm to pick up -> move while holding -> Release Confirm to drop
+##   1. Tap Confirm (or Click) to pick up -> move -> Tap Confirm (or Click) to drop (or Back / Right-Click to cancel)
+##   2. Hold Confirm (or Left-Mouse) to pick up -> move while holding -> Release to drop
 
 const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")
 
@@ -49,8 +50,17 @@ signal confirm_pressed(target: Target)
 signal confirm_released(target: Target, moved_while_held: bool)
 signal back_pressed(target: Target)
 signal practice_pressed(target: Target)
+signal outside_clicked(global_pos: Vector2)
 
-var active: bool = true
+var active: bool = true:
+	set(value):
+		active = value
+		if not active:
+			_confirm_held = false
+			_moved_while_confirm_held = false
+			_set_hand_cursor(false)
+
+var mouse_enabled: bool = true
 
 var _targets: Array[Target] = []
 var _target_by_id: Dictionary = {}
@@ -87,6 +97,7 @@ var _repeat_timer: float = 0.0
 ## Drag detection: tracks whether the host moved cursor while holding host_confirm.
 var _confirm_held: bool = false
 var _moved_while_confirm_held: bool = false
+var _cursor_is_hand: bool = false
 
 
 func _ready() -> void:
@@ -94,6 +105,10 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	z_index = 60
 	_build_carry_preview()
+
+
+func _exit_tree() -> void:
+	_set_hand_cursor(false)
 
 
 func _process(delta: float) -> void:
@@ -138,9 +153,59 @@ func _input(event: InputEvent) -> void:
 		practice_pressed.emit(get_current_target())
 		return
 
+	if not mouse_enabled:
+		return
+
+	if event is InputEventMouseMotion:
+		var hit: Target = _find_target_under_mouse()
+		_set_hand_cursor(hit != null)
+		if hit != null:
+			focus_target(hit.id)
+		return
+
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				var hit: Target = _find_target_under_mouse()
+				if hit != null:
+					focus_target(hit.id)
+					var practice_ctrl: Control = hit.meta.get("practice_control", null) as Control
+					if practice_ctrl != null and _is_mouse_over_control(practice_ctrl):
+						_confirm_held = false
+						_moved_while_confirm_held = false
+						get_viewport().set_input_as_handled()
+						practice_pressed.emit(hit)
+						return
+					_confirm_held = true
+					_moved_while_confirm_held = false
+					get_viewport().set_input_as_handled()
+					confirm_pressed.emit(hit)
+					return
+				outside_clicked.emit(get_global_mouse_position())
+			elif _confirm_held:
+				var release_hit: Target = _find_target_under_mouse()
+				if release_hit != null:
+					focus_target(release_hit.id)
+				var moved: bool = _moved_while_confirm_held
+				_confirm_held = false
+				_moved_while_confirm_held = false
+				get_viewport().set_input_as_handled()
+				confirm_released.emit(get_current_target(), moved)
+			return
+
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			_confirm_held = false
+			_moved_while_confirm_held = false
+			get_viewport().set_input_as_handled()
+			back_pressed.emit(get_current_target())
+			return
+
 
 ## Replaces the registered target list while preserving current focus if still valid.
 func set_targets(targets: Array[Target], fallback_id: String = "") -> void:
+	_confirm_held = false
+	_moved_while_confirm_held = false
 	_targets = targets
 	_target_by_id.clear()
 	for t: Target in _targets:
@@ -256,6 +321,45 @@ static func find_next_target(current: Target, dir: Vector2i, candidates: Array[T
 			best = cand
 
 	return best
+
+
+## Pure point hit-tester: returns the topmost usable target whose global rect contains `point`.
+static func find_target_at_point(point: Vector2, candidates: Array[Target]) -> Target:
+	for i: int in range(candidates.size() - 1, -1, -1):
+		var cand: Target = candidates[i]
+		if cand == null or not cand.focusable:
+			continue
+		if cand.control == null or not cand.control.is_visible_in_tree():
+			continue
+		var r: Rect2 = cand.control.get_global_rect()
+		if r.size.x > 0.0 and r.size.y > 0.0 and r.has_point(point):
+			return cand
+	return null
+
+
+func _is_mouse_over_control(ctrl: Control) -> bool:
+	if ctrl == null or not ctrl.is_visible_in_tree():
+		return false
+	if ctrl.size.x <= 0.0 or ctrl.size.y <= 0.0:
+		return false
+	return Rect2(Vector2.ZERO, ctrl.size).has_point(ctrl.get_local_mouse_position())
+
+
+func _find_target_under_mouse() -> Target:
+	for i: int in range(_targets.size() - 1, -1, -1):
+		var cand: Target = _targets[i]
+		if cand == null or not cand.focusable or cand.control == null:
+			continue
+		if _is_mouse_over_control(cand.control):
+			return cand
+	return null
+
+
+func _set_hand_cursor(is_hand: bool) -> void:
+	if _cursor_is_hand == is_hand:
+		return
+	_cursor_is_hand = is_hand
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if is_hand else Input.CURSOR_ARROW)
 
 
 ## Shows a floating preview badge attached to the cursor while carrying an item.

@@ -182,11 +182,12 @@ func get_hitbox(x_center: float, ground_y: float) -> Rect2:
 
 
 ## Returns the matching PartyCharacter animation name for the current kinematic state.
-func get_anim_name() -> StringName:
+## Pass `grounded_anim = &"idle"` during Ready Check so runners idle until GO!
+func get_anim_name(grounded_anim: StringName = &"run") -> StringName:
 	if on_ground:
 		if land_timer > 0.0:
 			return &"land"
-		return &"run"
+		return grounded_anim
 	if absf(vel_y) < 105.0:
 		return &"peak"
 	if vel_y < 0.0:

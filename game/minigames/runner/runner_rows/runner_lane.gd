@@ -37,6 +37,7 @@ var lane_height: float = 270.0
 var visible_width: float = 960.0
 var is_alive: bool = true
 var is_running: bool = false
+var is_ready_practice: bool = false
 var is_victory: bool = false
 var is_finishing_runout: bool = false
 
@@ -75,6 +76,7 @@ func setup_lane(p_player: Player, p_lane_height: float, p_visible_width: float) 
 	body.reset()
 	is_alive = true
 	is_running = false
+	is_ready_practice = false
 	is_victory = false
 	is_finishing_runout = false
 	_track_x = 0.0
@@ -128,19 +130,68 @@ func get_lane_camera() -> Camera2D:
 
 
 func start_running() -> void:
+	is_ready_practice = false
 	is_running = true
+	body.jump_buffer_timer = 0.0
 	if is_alive and _character != null:
-		_character.play_anim(&"run")
+		_character.play_anim(body.get_anim_name(&"run"))
+
+
+func set_ready_practice(enabled: bool) -> void:
+	is_ready_practice = enabled
+	if not enabled:
+		body.jump_buffer_timer = 0.0
+		body.notify_release()
+
+
+func get_ready_world_center() -> Vector2:
+	return Vector2(_char_screen_x, _ground_y - 44.0)
+
+
+func get_ready_world_square_size() -> float:
+	return 126.0
 
 
 func notify_button_pressed() -> void:
-	if is_alive and is_running:
+	if is_alive and (is_running or is_ready_practice):
 		body.notify_press()
 
 
 func notify_button_released() -> void:
-	if is_alive and is_running:
+	if is_alive and (is_running or is_ready_practice):
 		body.notify_release()
+
+
+## Steps in-place jumping during Ready Check (idle pose when grounded, full low/high jump physics).
+func step_ready_practice(delta: float, is_held: bool) -> void:
+	_update_puffs(delta)
+	if not is_alive:
+		return
+	body.step(delta, is_held)
+	if body.just_jumped:
+		_squash_kind = 1
+		_squash_timer = 0.12
+	elif body.just_landed:
+		_squash_kind = 2
+		_squash_timer = 0.10
+		_spawn_puff_burst(_track_x, _ground_y, 5, Color(0.86, 0.82, 0.75, 0.85))
+	_sync_character_visual(delta, 0.0)
+	queue_redraw()
+
+
+## Smoothly lands any runner still mid-air after Ready Check ends during the 3-2-1 countdown.
+func step_ready_settle(delta: float) -> void:
+	_update_puffs(delta)
+	if not is_alive:
+		return
+	if not body.on_ground or body.land_timer > 0.0:
+		body.step(delta, false)
+		if body.just_landed:
+			_squash_kind = 2
+			_squash_timer = 0.10
+			_spawn_puff_burst(_track_x, _ground_y, 5, Color(0.86, 0.82, 0.75, 0.85))
+	_sync_character_visual(delta, 0.0)
+	queue_redraw()
 
 
 ## Advances this lane by `delta`. Returns true on the exact tick the runner hits an obstacle.
@@ -311,7 +362,9 @@ func _sync_character_visual(delta: float, speed: float) -> void:
 	if is_victory:
 		target_anim = &"dance"
 	elif is_running or is_finishing_runout:
-		target_anim = body.get_anim_name()
+		target_anim = body.get_anim_name(&"run")
+	elif is_ready_practice or not body.on_ground or body.land_timer > 0.0:
+		target_anim = body.get_anim_name(&"idle")
 
 	if _character.body_sprite != null and _character.body_sprite.animation != target_anim:
 		_character.play_anim(target_anim)

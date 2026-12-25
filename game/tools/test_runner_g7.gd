@@ -128,6 +128,14 @@ func _test_jump_buffering() -> void:
 			jump_count += 1
 	_expect(jump_count == 1, "Continuous hold without a fresh press jumps exactly once (got %d)" % jump_count)
 
+	# Case 4: Grounded animation override for Ready Check idle pose vs running
+	var b4: RunnerBody = RunnerBody.new()
+	_expect(b4.get_anim_name(&"idle") == &"idle", "Ready mode grounded animation uses idle pose")
+	_expect(b4.get_anim_name(&"run") == &"run", "Live running grounded animation uses run pose")
+	b4.notify_press()
+	b4.step(dt, false)
+	_expect(b4.get_anim_name(&"idle") == &"jump", "Jumping from idle pose plays jump animation")
+
 
 func _test_course_determinism_and_spacing() -> void:
 	var c1: RunnerCourse = RunnerCourse.new(4242)
