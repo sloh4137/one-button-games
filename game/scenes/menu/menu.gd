@@ -305,6 +305,7 @@ func _build_action_bar() -> Control:
 		{"id": "act_join", "title": "Join / Edit Players", "sub": "Late joins, colors & hats"},
 		{"id": "act_scoreboard", "title": "Scoreboard", "sub": "View party standings"},
 		{"id": "act_settings", "title": "Settings", "sub": "Audio, scale & resets"},
+		{"id": "act_split_test", "title": "Split-Screen Test", "sub": "G6 layouts & 4K bench"},
 		{"id": "act_tester", "title": "Button Tester", "sub": "Check hardware pods"},
 	]
 
@@ -532,7 +533,7 @@ func _register_targets() -> void:
 			{"info": gc.info, "card": gc},
 		))
 
-	for aid: String in ["act_join", "act_scoreboard", "act_settings", "act_tester"]:
+	for aid: String in ["act_join", "act_scoreboard", "act_settings", "act_split_test", "act_tester"]:
 		var d: Dictionary = _action_panels[aid] as Dictionary
 		targets.append(HostCursor.Target.new(aid, "action", d["panel"] as Control, true, {}))
 
@@ -619,6 +620,8 @@ func _on_cursor_confirm_pressed(target: HostCursor.Target) -> void:
 					GameManager.go_to_scoreboard()
 				"act_settings":
 					_open_settings_modal()
+				"act_split_test":
+					GameManager.go_to_split_test()
 				"act_tester":
 					GameManager.go_to_tester()
 

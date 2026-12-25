@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/split_test/dummy_lane.gd" id="1_lane"]
+
+[node name="DummyLane" type="Node2D"]
+script = ExtResource("1_lane")

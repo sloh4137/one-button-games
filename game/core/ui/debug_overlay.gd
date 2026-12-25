@@ -187,7 +187,7 @@ func _build_ui() -> void:
 	vbox.add_child(footer)
 
 	var shortcuts: Label = Label.new()
-	shortcuts.text = "F3: Toggle Overlay  |  F4: Cycle Bots (0/4/8/16/32)  |  Shift+F4: Reset Party  |  F5: Toggle Note Mode  |  F6: Cycle Scale"
+	shortcuts.text = "F3: Overlay  |  F4: Bots  |  Shift+F4: Reset  |  F5: Note Mode  |  F6: Split Test  |  F12: 4K Shot"
 	shortcuts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shortcuts.add_theme_font_size_override("font_size", 15)
 	shortcuts.add_theme_color_override("font_color", TEXT_MUTED)

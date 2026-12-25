@@ -4,10 +4,12 @@ extends Node
 ## to user://party_save.json, party audio preferences, window fullscreen
 ## behavior, and global dev shortcuts:
 ##   F1 join, F2 tester / Shift+F2 art test, F3 debug overlay,
-##   F4 bots / Shift+F4 reset, F5 note mode, F11 fullscreen.
+##   F4 bots / Shift+F4 reset, F5 note mode, F6 split-screen test,
+##   F11 fullscreen, F12 4K screenshot (3840x2160).
 
 const SAVE_PATH: String = "user://party_save.json"
 const SAVE_TMP_PATH: String = "user://party_save.json.tmp"
+const SCREENSHOT_DIR: String = "user://screenshots"
 const SAVE_VERSION: int = 1
 
 const BOOT_SCENE: String = "res://scenes/boot/boot.tscn"
@@ -17,6 +19,7 @@ const SHELL_SCENE: String = "res://core/minigame_shell.tscn"
 const SCOREBOARD_SCENE: String = "res://scenes/scoreboard/scoreboard_screen.tscn"
 const TESTER_SCENE: String = "res://scenes/tester/button_tester.tscn"
 const ART_TEST_SCENE: String = "res://scenes/art_test/art_test.tscn"
+const SPLIT_TEST_SCENE: String = "res://scenes/split_test/split_screen_test.tscn"
 
 signal party_started()
 signal party_saved()
@@ -40,6 +43,11 @@ var pending_minigame_options: Dictionary = {}
 var scoreboard_return_to_playlist: bool = false
 
 var _suppress_autosave: bool = false
+var _capturing_4k: bool = false
+var _toast_layer: CanvasLayer = null
+var _toast_panel: PanelContainer = null
+var _toast_label: Label = null
+var _toast_tween: Tween = null
 
 
 func _ready() -> void:
@@ -58,33 +66,39 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match key_event.physical_keycode:
 			KEY_F1:
-				go_to_join()
 				get_viewport().set_input_as_handled()
+				go_to_join()
 			KEY_F2:
+				get_viewport().set_input_as_handled()
 				if key_event.shift_pressed:
 					go_to_art_test()
 				else:
 					go_to_tester()
-				get_viewport().set_input_as_handled()
 			KEY_F3:
 				if debug_overlay != null:
-					debug_overlay.toggle()
 					get_viewport().set_input_as_handled()
+					debug_overlay.toggle()
 			KEY_F4:
+				get_viewport().set_input_as_handled()
 				if key_event.shift_pressed:
 					start_new_party(false)
 				else:
 					Players.cycle_bot_count()
-				get_viewport().set_input_as_handled()
 			KEY_F5:
+				get_viewport().set_input_as_handled()
 				var next_mode: MusicScale.NoteMode = Sfx.toggle_note_mode()
 				global_note_mode = next_mode
 				if party_active:
 					save_party()
+			KEY_F6:
 				get_viewport().set_input_as_handled()
+				go_to_split_test()
 			KEY_F11:
-				toggle_fullscreen()
 				get_viewport().set_input_as_handled()
+				toggle_fullscreen()
+			KEY_F12:
+				get_viewport().set_input_as_handled()
+				capture_4k_screenshot()
 
 
 # ---------------------------------------------------------------------------
@@ -251,6 +265,12 @@ func go_to_art_test() -> void:
 	get_tree().paused = false
 	Players.bot_think_callback = Callable()
 	_change_scene(ART_TEST_SCENE)
+
+
+func go_to_split_test() -> void:
+	get_tree().paused = false
+	Players.bot_think_callback = Callable()
+	_change_scene(SPLIT_TEST_SCENE)
 
 
 ## Resets scores only (keeping joined players, colors, and hats), then saves.
@@ -536,6 +556,136 @@ func toggle_fullscreen() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+## Saves a native 3840x2160 PNG screenshot to user://screenshots/ (game-plan Section 2a).
+## On a native 4K window it captures directly; on smaller screens it renders a
+## fresh 4K SubViewport clone (preserving state via get/restore_screenshot_state)
+## so nested SplitScreen SubViewports render at full 2x native 4K pixels.
+func capture_4k_screenshot() -> void:
+	if _capturing_4k:
+		return
+	_capturing_4k = true
+
+	var abs_dir: String = ProjectSettings.globalize_path(SCREENSHOT_DIR)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+
+	var dt: Dictionary = Time.get_datetime_dict_from_system()
+	var filename: String = "shot_%04d%02d%02d_%02d%02d%02d_4k.png" % [
+		int(dt["year"]), int(dt["month"]), int(dt["day"]),
+		int(dt["hour"]), int(dt["minute"]), int(dt["second"]),
+	]
+	var save_path: String = "%s/%s" % [SCREENSHOT_DIR, filename]
+	var abs_path: String = ProjectSettings.globalize_path(save_path)
+
+	var img: Image = null
+	var root_vp: Viewport = get_viewport()
+	var cur_scene: Node = get_tree().current_scene
+
+	if root_vp != null and root_vp.size.x >= 3840 and root_vp.size.y >= 2160:
+		await RenderingServer.frame_post_draw
+		img = root_vp.get_texture().get_image()
+	elif cur_scene != null and cur_scene.scene_file_path != "" and ResourceLoader.exists(cur_scene.scene_file_path):
+		var packed: PackedScene = load(cur_scene.scene_file_path) as PackedScene
+		if packed != null:
+			var capture_vp: SubViewport = SubViewport.new()
+			capture_vp.name = "Capture4KViewport"
+			capture_vp.size = Vector2i(3840, 2160)
+			capture_vp.size_2d_override = Vector2i(1920, 1080)
+			capture_vp.size_2d_override_stretch = true
+			capture_vp.disable_3d = true
+			capture_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			capture_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			add_child(capture_vp)
+
+			var clone: Node = packed.instantiate()
+			capture_vp.add_child(clone)
+			if cur_scene.has_method("get_screenshot_state") and clone.has_method("restore_screenshot_state"):
+				var state_var: Variant = cur_scene.call("get_screenshot_state")
+				if state_var is Dictionary:
+					clone.call("restore_screenshot_state", state_var as Dictionary)
+
+			# Wait 3 rendered frames so clone layout + nested SplitScreen SubViewports draw at 4K.
+			for _i: int in range(3):
+				await RenderingServer.frame_post_draw
+
+			img = capture_vp.get_texture().get_image()
+			capture_vp.queue_free()
+
+	if img == null and root_vp != null:
+		await RenderingServer.frame_post_draw
+		img = root_vp.get_texture().get_image()
+		if img != null and (img.get_width() != 3840 or img.get_height() != 2160):
+			img.resize(3840, 2160, Image.INTERPOLATE_LANCZOS)
+
+	if img != null:
+		var err: Error = img.save_png(save_path)
+		if err == OK:
+			print("Saved 4K screenshot (%dx%d): %s" % [img.get_width(), img.get_height(), abs_path])
+			_show_toast("Saved %dx%d screenshot: %s" % [img.get_width(), img.get_height(), abs_path])
+			Sfx.play_degree(4, 5, 0.05)
+		else:
+			push_warning("GameManager: Failed to save 4K screenshot to '%s' (err %d)" % [abs_path, err])
+			_show_toast("Failed to save screenshot (err %d)" % err)
+	else:
+		_show_toast("Screenshot capture failed")
+
+	_capturing_4k = false
+
+
+func _show_toast(message: String) -> void:
+	if _toast_layer == null:
+		_toast_layer = CanvasLayer.new()
+		_toast_layer.name = "ToastLayer"
+		_toast_layer.layer = 110
+		_toast_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_toast_layer)
+
+		var margin: MarginContainer = MarginContainer.new()
+		margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		margin.add_theme_constant_override("margin_top", 18)
+		margin.add_theme_constant_override("margin_left", 40)
+		margin.add_theme_constant_override("margin_right", 40)
+		_toast_layer.add_child(margin)
+
+		var center: CenterContainer = CenterContainer.new()
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		margin.add_child(center)
+
+		var st: StyleBoxFlat = StyleBoxFlat.new()
+		st.bg_color = Color(0.10, 0.12, 0.16, 0.92)
+		st.border_color = Color("#4c9f50")
+		st.set_border_width_all(2)
+		st.set_corner_radius_all(12)
+		st.content_margin_left = 20
+		st.content_margin_right = 20
+		st.content_margin_top = 10
+		st.content_margin_bottom = 10
+
+		_toast_panel = PanelContainer.new()
+		_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_toast_panel.add_theme_stylebox_override("panel", st)
+		center.add_child(_toast_panel)
+
+		_toast_label = Label.new()
+		_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_toast_label.add_theme_font_size_override("font_size", 18)
+		_toast_label.add_theme_color_override("font_color", Color(0.95, 0.97, 0.99, 1.0))
+		_toast_panel.add_child(_toast_label)
+
+	_toast_label.text = message
+	_toast_panel.visible = true
+	_toast_panel.modulate.a = 1.0
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(3.0)
+	_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.45)
+	_toast_tween.tween_callback(func() -> void:
+		if _toast_panel != null:
+			_toast_panel.visible = false
+	)
 
 
 # ---------------------------------------------------------------------------
