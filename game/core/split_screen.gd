@@ -221,6 +221,18 @@ static func compute_viewport_and_camera(
 	}
 
 
+## Maps a 2D world point inside a lane SubViewport to screen layout coordinates
+## within `cell_rect` for a camera centered at `cam_center` and authored `lane_height`.
+static func map_world_point_to_cell_screen(
+	world_pos: Vector2,
+	cam_center: Vector2,
+	cell_rect: Rect2,
+	lane_height: float,
+) -> Vector2:
+	var scale_px: float = cell_rect.size.y / maxf(1.0, lane_height)
+	return cell_rect.get_center() + (world_pos - cam_center) * scale_px
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -304,6 +316,38 @@ func get_authored_lane_height() -> float:
 	if lane_height_override > 0.0:
 		return lane_height_override
 	return DEFAULT_ROW_LANE_HEIGHT if strategy == Strategy.ROWS else DEFAULT_GRID_LANE_HEIGHT
+
+
+## Returns the screen-space rect (1920x1080 layout coords) of player `pid`'s lane display.
+func get_cell_screen_rect(pid: int) -> Rect2:
+	var entry: CellEntry = _cells.get(pid, null) as CellEntry
+	if entry == null:
+		return Rect2()
+	if entry.texture_rect != null and entry.texture_rect.size.x > 1.0 and entry.texture_rect.size.y > 1.0:
+		return entry.texture_rect.get_global_rect()
+	if entry.root_panel != null and entry.root_panel.size.x > 1.0 and entry.root_panel.size.y > 1.0:
+		var bw: float = 3.0 if ordered_players.size() > 16 else 4.0
+		var pr: Rect2 = entry.root_panel.get_global_rect()
+		return Rect2(pr.position + Vector2(bw, bw), Vector2(maxf(1.0, pr.size.x - bw * 2.0), maxf(1.0, pr.size.y - bw * 2.0)))
+	return Rect2()
+
+
+## Returns layout pixels per authored world unit inside player `pid`'s cell.
+func get_world_scale_to_screen(pid: int) -> float:
+	var cell_rect: Rect2 = get_cell_screen_rect(pid)
+	if cell_rect.size.y <= 0.0:
+		return 1.0
+	return cell_rect.size.y / maxf(1.0, get_authored_lane_height())
+
+
+## Maps a 2D world coordinate inside player `pid`'s lane to root screen layout coordinates.
+func world_to_screen(pid: int, world_pos: Vector2) -> Vector2:
+	var entry: CellEntry = _cells.get(pid, null) as CellEntry
+	if entry == null:
+		return Vector2.ZERO
+	var cell_rect: Rect2 = get_cell_screen_rect(pid)
+	var cam_center: Vector2 = entry.camera.get_screen_center_position() if entry.camera != null else Vector2.ZERO
+	return map_world_point_to_cell_screen(world_pos, cam_center, cell_rect, get_authored_lane_height())
 
 
 ## Returns the real screen pixel scale (e.g. 1.0 at 1080p, 2.0 at 4K / Retina).

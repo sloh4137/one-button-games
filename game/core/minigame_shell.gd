@@ -24,6 +24,14 @@ const ACCENT_SILVER: Color = Color("#9aa3ad")
 const ACCENT_BRONZE: Color = Color("#b87342")
 const ACCENT_CORAL: Color = Color("#ca3c25")
 
+const READY_HUD_BG: Color = Color(0.10, 0.11, 0.15, 0.88)
+const READY_HUD_BORDER: Color = Color(0.42, 0.48, 0.60, 0.95)
+const READY_WAIT_BG: Color = Color(0.99, 0.98, 0.95, 0.28)
+const READY_WAIT_BORDER: Color = Color(0.99, 0.98, 0.95, 0.90)
+const READY_DONE_BG: Color = Color(0.22, 0.82, 0.34, 0.36)
+const READY_DONE_BORDER: Color = Color("#4c9f50")
+const READY_ALL_DONE_HOLD_SEC: float = 0.75
+
 enum Phase {
 	TITLE,
 	READY,
@@ -31,6 +39,20 @@ enum Phase {
 	PLAYING,
 	RESULTS,
 }
+
+
+class ReadyOverlayWidget extends RefCounted:
+	var pid: int = -1
+	var player: Player = null
+	var square: Panel = null
+	var style: StyleBoxFlat = null
+	var top_label: Label = null
+	var status_label: Label = null
+	var fallback_anchor: Node2D = null
+	var fallback_char: PartyCharacter = null
+	var pop_tween: Tween = null
+	var is_ready: bool = false
+	var uses_live_anchor: bool = false
 
 var _phase: Phase = Phase.TITLE
 var _info: MinigameInfo = null
@@ -56,10 +78,13 @@ var _demo_jumping: bool = false
 
 ## Ready check state
 var _ready_pids: Dictionary = {}
-var _ready_cards: Dictionary = {}   # pid -> { "style": StyleBoxFlat, "status": Label, "char": PartyCharacter }
+var _ready_overlays: Dictionary = {}          # pid -> ReadyOverlayWidget
+var _ready_overlay_layer: Control = null
 var _ready_count_label: Label = null
 var _ready_bot_timers: Dictionary = {}
+var _ready_bot_release_timers: Dictionary = {}
 var _ready_all_done_timer: float = -1.0
+var _ready_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 ## Countdown overlay state
 var _countdown_backdrop: ColorRect = null
@@ -463,148 +488,304 @@ func _tick_title_demo(delta: float) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Phase 2: Ready Check
+# Phase 2: Ready Check (Overlaid Live Over the Mounted Game Screen)
 # ---------------------------------------------------------------------------
+
+## Pure geometry helper: computes the rounded-square overlay Rect2 for a player's
+## starting anchor `{ "center": Vector2, "size": float, "bounds": Rect2 }` inside
+## `viewport_size`. Always returns a square clamped cleanly inside its bounds.
+static func compute_ready_square_rect(anchor: Dictionary, viewport_size: Vector2) -> Rect2:
+	var vp_rect: Rect2 = Rect2(Vector2.ZERO, Vector2(maxf(64.0, viewport_size.x), maxf(64.0, viewport_size.y)))
+	var bounds_var: Variant = anchor.get("bounds", vp_rect)
+	var bounds: Rect2 = bounds_var as Rect2 if bounds_var is Rect2 else vp_rect
+	if bounds.size.x <= 1.0 or bounds.size.y <= 1.0:
+		bounds = vp_rect
+	var margin: float = clampf(minf(bounds.size.x, bounds.size.y) * 0.04, 4.0, 14.0)
+	var inner: Rect2 = Rect2(
+		bounds.position + Vector2(margin, margin),
+		Vector2(maxf(32.0, bounds.size.x - margin * 2.0), maxf(32.0, bounds.size.y - margin * 2.0)),
+	)
+	var max_side: float = minf(inner.size.x, inner.size.y)
+	var desired: float = float(anchor.get("size", max_side * 0.65))
+	var min_side: float = minf(84.0, max_side)
+	var side: float = clampf(desired, min_side, max_side)
+	var center_var: Variant = anchor.get("center", inner.get_center())
+	var center: Vector2 = center_var as Vector2 if center_var is Vector2 else inner.get_center()
+	var pos: Vector2 = center - Vector2(side * 0.5, side * 0.5)
+	pos.x = clampf(pos.x, inner.position.x, inner.end.x - side)
+	pos.y = clampf(pos.y, inner.position.y, inner.end.y - side)
+	return Rect2(pos, Vector2(side, side))
+
 
 func _enter_ready_phase() -> void:
 	_phase = Phase.READY
 	_ready_pids.clear()
-	_ready_cards.clear()
+	_ready_overlays.clear()
 	_ready_bot_timers.clear()
+	_ready_bot_release_timers.clear()
 	_ready_all_done_timer = -1.0
+	_ready_rng.randomize()
 	_clear_ui()
 
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.randomize()
+	# Mount the actual mini-game now so players see their real starting spot on screen
+	# and can practice their real in-game action (starting in idle pose) during Ready Check.
+	_mount_minigame()
+	if _minigame == null:
+		return
+	_minigame.enter_ready_mode()
+
 	for p: Player in _active_players:
 		if Players.is_bot(p.pid):
-			_ready_bot_timers[p.pid] = rng.randf_range(0.35, 1.15)
+			_ready_bot_timers[p.pid] = _ready_rng.randf_range(0.45, 1.35)
 
-	var bg: ColorRect = ColorRect.new()
-	bg.color = PAPER_BG
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ui_root.add_child(bg)
+	_ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var margin: MarginContainer = MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 42)
-	margin.add_theme_constant_override("margin_right", 42)
-	margin.add_theme_constant_override("margin_top", 28)
-	margin.add_theme_constant_override("margin_bottom", 24)
-	_ui_root.add_child(margin)
+	# Full-rect transparent layer holding each player's translucent rounded-corner square.
+	_ready_overlay_layer = Control.new()
+	_ready_overlay_layer.name = "ReadySquareOverlayLayer"
+	_ready_overlay_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ready_overlay_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_root.add_child(_ready_overlay_layer)
 
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
-	margin.add_child(vbox)
+	for p: Player in _active_players:
+		var widget: ReadyOverlayWidget = _build_ready_square(p)
+		_ready_overlays[p.pid] = widget
+		_ready_overlay_layer.add_child(widget.square)
 
-	# Header
+	# Compact floating header bar at top-center (doesn't obscure player rows underneath).
+	var top_margin: MarginContainer = MarginContainer.new()
+	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_margin.add_theme_constant_override("margin_top", 8)
+	top_margin.add_theme_constant_override("margin_left", 24)
+	top_margin.add_theme_constant_override("margin_right", 24)
+	_ui_root.add_child(top_margin)
+
+	var top_center: CenterContainer = CenterContainer.new()
+	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_margin.add_child(top_center)
+
 	var hdr_card: PanelContainer = PanelContainer.new()
-	hdr_card.add_theme_stylebox_override("panel", _make_box(CARD_BG, INK_DARK, 2, 14, 22, 12))
-	vbox.add_child(hdr_card)
+	hdr_card.add_theme_stylebox_override("panel", _make_box(READY_HUD_BG, READY_HUD_BORDER, 2, 14, 20, 8))
+	top_center.add_child(hdr_card)
 
 	var hdr_h: HBoxContainer = HBoxContainer.new()
-	hdr_h.add_theme_constant_override("separation", 16)
+	hdr_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	hdr_h.add_theme_constant_override("separation", 18)
 	hdr_card.add_child(hdr_h)
 
 	var hdr_lbl: Label = Label.new()
-	hdr_lbl.text = "PRACTICE READY CHECK (30s · NO POINTS) — TAP YOUR BUTTON!" if _is_practice else "READY CHECK — TAP YOUR BUTTON!"
-	hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_lbl.text = "PRACTICE READY CHECK — TAP YOUR BUTTON!" if _is_practice else "TAP YOUR BUTTON TO READY UP!"
 	hdr_lbl.add_theme_font_override("font", FONT_BOLD)
-	hdr_lbl.add_theme_font_size_override("font_size", 36)
-	hdr_lbl.add_theme_color_override("font_color", INK_DARK)
+	hdr_lbl.add_theme_font_size_override("font_size", 22)
+	hdr_lbl.add_theme_color_override("font_color", Color.WHITE)
 	hdr_h.add_child(hdr_lbl)
 
 	_ready_count_label = Label.new()
 	_ready_count_label.text = "0 / %d Ready" % _active_players.size()
 	_ready_count_label.add_theme_font_override("font", FONT_BOLD)
-	_ready_count_label.add_theme_font_size_override("font_size", 30)
-	_ready_count_label.add_theme_color_override("font_color", ACCENT_BLUE)
+	_ready_count_label.add_theme_font_size_override("font_size", 22)
+	_ready_count_label.add_theme_color_override("font_color", ACCENT_GOLD)
 	hdr_h.add_child(_ready_count_label)
 
-	# Grid of active players
-	var count: int = maxi(1, _active_players.size())
-	var cols: int = 4 if count <= 8 else (6 if count <= 18 else 8)
-	var char_scale: float = 0.50 if count <= 8 else (0.38 if count <= 16 else 0.30)
-
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = cols
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	vbox.add_child(grid)
-
-	for p: Player in _active_players:
-		var st: StyleBoxFlat = _make_box(CARD_BG, BORDER_SUBTLE, 2, 12, 10, 8)
-		var panel: PanelContainer = PanelContainer.new()
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		panel.add_theme_stylebox_override("panel", st)
-		grid.add_child(panel)
-
-		var pv: VBoxContainer = VBoxContainer.new()
-		pv.alignment = BoxContainer.ALIGNMENT_CENTER
-		pv.add_theme_constant_override("separation", 4)
-		panel.add_child(pv)
-
-		var id_lbl: Label = Label.new()
-		id_lbl.text = "#%d [%s]" % [p.number, ButtonHub.get_key_label(p.slot)]
-		id_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		id_lbl.add_theme_font_override("font", FONT_BOLD)
-		id_lbl.add_theme_font_size_override("font_size", 18)
-		id_lbl.add_theme_color_override("font_color", INK_DARK)
-		pv.add_child(id_lbl)
-
-		var mount: Control = Control.new()
-		mount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mount.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		mount.custom_minimum_size = Vector2(80, 92)
-		pv.add_child(mount)
-
-		var anchor: Node2D = Node2D.new()
-		anchor.scale = Vector2(char_scale, char_scale)
-		mount.add_child(anchor)
-		mount.resized.connect(func() -> void:
-			if is_instance_valid(anchor) and is_instance_valid(mount):
-				anchor.position = Vector2(mount.size.x * 0.5, mount.size.y * 0.90)
-		)
-		anchor.position = Vector2(40.0, 82.0)
-
-		var ch: PartyCharacter = CHARACTER_SCENE.instantiate() as PartyCharacter
-		p.apply_to_character(ch, Players.get_hat_texture(p.hat_id))
-		ch.player_number = 0
-		ch.play_anim(&"idle")
-		anchor.add_child(ch)
-
-		var status_lbl: Label = Label.new()
-		status_lbl.text = "Tap button"
-		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		status_lbl.add_theme_font_size_override("font_size", 16)
-		status_lbl.add_theme_color_override("font_color", INK_MUTED)
-		pv.add_child(status_lbl)
-
-		_ready_cards[p.pid] = {"style": st, "status": status_lbl, "char": ch}
+	var start_now_btn: Button = _make_action_button(
+		"Start Now ▶  (Enter / A)",
+		ACCENT_GREEN,
+		Color.WHITE,
+		func() -> void:
+			if _phase == Phase.READY:
+				Sfx.play_degree(4, 5, 0.06)
+				_enter_countdown_phase()
+	)
+	start_now_btn.add_theme_font_size_override("font_size", 17)
+	start_now_btn.add_theme_stylebox_override("normal", _make_box(ACCENT_GREEN, INK_DARK, 2, 10, 14, 5))
+	start_now_btn.add_theme_stylebox_override("hover", _make_box(ACCENT_GREEN.lightened(0.08), INK_DARK, 2, 10, 14, 5))
+	start_now_btn.add_theme_stylebox_override("pressed", _make_box(ACCENT_GREEN.darkened(0.08), INK_DARK, 2, 10, 14, 5))
+	hdr_h.add_child(start_now_btn)
 
 	if not _spectators.is_empty():
+		var bot_margin: MarginContainer = MarginContainer.new()
+		bot_margin.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		bot_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bot_margin.add_theme_constant_override("margin_bottom", 8)
+		_ui_root.add_child(bot_margin)
+
+		var bot_center: CenterContainer = CenterContainer.new()
+		bot_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bot_margin.add_child(bot_center)
+
+		var spec_pill: PanelContainer = PanelContainer.new()
+		spec_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spec_pill.add_theme_stylebox_override("panel", _make_box(READY_HUD_BG, READY_HUD_BORDER, 2, 12, 16, 6))
+		bot_center.add_child(spec_pill)
+
 		var spec_lbl: Label = Label.new()
 		var names: PackedStringArray = PackedStringArray()
 		for sp: Player in _spectators:
 			names.append("#%d" % sp.number)
-		spec_lbl.text = "Spectators sitting out (not in a full pod): " + ", ".join(names)
-		spec_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		spec_lbl.add_theme_font_size_override("font_size", 17)
-		spec_lbl.add_theme_color_override("font_color", INK_MUTED)
-		vbox.add_child(spec_lbl)
+		spec_lbl.text = "Spectators sitting out: " + ", ".join(names)
+		spec_lbl.add_theme_font_size_override("font_size", 16)
+		spec_lbl.add_theme_color_override("font_color", Color(0.90, 0.92, 0.96, 0.95))
+		spec_pill.add_child(spec_lbl)
 
-	var foot: Label = Label.new()
-	foot.text = "Starts automatically once everyone taps  ·  HOST: Press Enter / A to force-start now"
-	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot.add_theme_font_size_override("font_size", 20)
-	foot.add_theme_color_override("font_color", ACCENT_BLUE)
-	vbox.add_child(foot)
+	_sync_ready_overlays()
+	_sync_ready_overlays.call_deferred()
+
+
+func _build_ready_square(p: Player) -> ReadyOverlayWidget:
+	var w: ReadyOverlayWidget = ReadyOverlayWidget.new()
+	w.pid = p.pid
+	w.player = p
+
+	w.style = StyleBoxFlat.new()
+	w.style.bg_color = READY_WAIT_BG
+	w.style.border_color = READY_WAIT_BORDER
+	w.style.set_border_width_all(3)
+	w.style.set_corner_radius_all(18)
+	w.style.shadow_color = Color(0.06, 0.08, 0.12, 0.32)
+	w.style.shadow_size = 6
+	w.style.shadow_offset = Vector2(0, 2)
+
+	w.square = Panel.new()
+	w.square.name = "ReadySquare_P%d" % p.number
+	w.square.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	w.square.add_theme_stylebox_override("panel", w.style)
+
+	# Top edge label: player number + key hint (keeps center open over live character).
+	w.top_label = Label.new()
+	w.top_label.text = "#%d [%s]" % [p.number, ButtonHub.get_key_label(p.slot)]
+	w.top_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	w.top_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	w.top_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	w.top_label.offset_top = 4.0
+	w.top_label.add_theme_font_override("font", FONT_BOLD)
+	w.top_label.add_theme_font_size_override("font_size", 16)
+	w.top_label.add_theme_color_override("font_color", Color.WHITE)
+	w.top_label.add_theme_color_override("font_outline_color", INK_DARK)
+	w.top_label.add_theme_constant_override("outline_size", 4)
+	w.square.add_child(w.top_label)
+
+	# Bottom edge label: TAP! -> READY (keeps center open over live character).
+	w.status_label = Label.new()
+	w.status_label.text = "TAP!"
+	w.status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	w.status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	w.status_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	w.status_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	w.status_label.offset_top = -28.0
+	w.status_label.offset_bottom = -4.0
+	w.status_label.add_theme_font_override("font", FONT_BOLD)
+	w.status_label.add_theme_font_size_override("font_size", 16)
+	w.status_label.add_theme_color_override("font_color", Color("#ffe169"))
+	w.status_label.add_theme_color_override("font_outline_color", INK_DARK)
+	w.status_label.add_theme_constant_override("outline_size", 4)
+	w.square.add_child(w.status_label)
+
+	return w
+
+
+func _sync_ready_overlays() -> void:
+	if _phase != Phase.READY or _ready_overlays.is_empty():
+		return
+	var vp_size: Vector2 = get_viewport_rect().size
+	if vp_size.x < 64.0 or vp_size.y < 64.0:
+		vp_size = Vector2(1920.0, 1080.0)
+
+	var count: int = maxi(1, _active_players.size())
+	var fb_cols: int = 4 if count <= 8 else (6 if count <= 18 else 8)
+	var fb_rows: int = maxi(1, ceili(float(count) / float(fb_cols)))
+	var fb_area: Rect2 = Rect2(Vector2(48.0, 74.0), Vector2(vp_size.x - 96.0, vp_size.y - 120.0))
+	var fb_cell_w: float = fb_area.size.x / float(fb_cols)
+	var fb_cell_h: float = fb_area.size.y / float(fb_rows)
+
+	for i: int in range(_active_players.size()):
+		var p: Player = _active_players[i]
+		var w: ReadyOverlayWidget = _ready_overlays.get(p.pid, null) as ReadyOverlayWidget
+		if w == null or w.square == null or not is_instance_valid(w.square):
+			continue
+
+		var anchor: Dictionary = _minigame.get_player_ready_anchor(p.pid) if _minigame != null else {}
+		var has_live: bool = not anchor.is_empty()
+		w.uses_live_anchor = has_live
+
+		var target_rect: Rect2
+		if has_live:
+			target_rect = compute_ready_square_rect(anchor, vp_size)
+			if w.fallback_anchor != null:
+				w.fallback_anchor.visible = false
+		else:
+			@warning_ignore("integer_division")
+			var r_idx: int = i / fb_cols
+			var c_idx: int = i % fb_cols
+			var cell_rect: Rect2 = Rect2(
+				fb_area.position + Vector2(float(c_idx) * fb_cell_w, float(r_idx) * fb_cell_h),
+				Vector2(fb_cell_w, fb_cell_h),
+			)
+			target_rect = compute_ready_square_rect({
+				"center": cell_rect.get_center(),
+				"size": minf(fb_cell_w, fb_cell_h) * 0.78,
+				"bounds": cell_rect,
+			}, vp_size)
+			_ensure_fallback_ready_character(w, target_rect.size.x)
+
+		if not w.square.position.is_equal_approx(target_rect.position):
+			w.square.position = target_rect.position
+		if not w.square.size.is_equal_approx(target_rect.size):
+			w.square.size = target_rect.size
+			w.square.pivot_offset = target_rect.size * 0.5
+			_apply_ready_square_metrics(w, target_rect.size.x)
+
+
+func _ensure_fallback_ready_character(w: ReadyOverlayWidget, side: float) -> void:
+	if w.fallback_anchor == null:
+		w.fallback_anchor = Node2D.new()
+		w.square.add_child(w.fallback_anchor)
+		w.fallback_char = CHARACTER_SCENE.instantiate() as PartyCharacter
+		if w.player != null:
+			w.player.apply_to_character(w.fallback_char, Players.get_hat_texture(w.player.hat_id))
+		w.fallback_char.player_number = 0
+		w.fallback_char.play_anim(&"idle")
+		w.fallback_anchor.add_child(w.fallback_char)
+	w.fallback_anchor.visible = true
+	var sc: float = clampf(side / 260.0, 0.22, 0.58)
+	w.fallback_anchor.scale = Vector2(sc, sc)
+	w.fallback_anchor.position = Vector2(side * 0.5, side * 0.78)
+
+
+func _apply_ready_square_metrics(w: ReadyOverlayWidget, side: float) -> void:
+	var radius: int = clampi(roundi(side * 0.22), 12, 28)
+	w.style.set_corner_radius_all(radius)
+
+	var compact: bool = side < 105.0
+	var font_sz: int = clampi(roundi(side * 0.145), 12, 22)
+	if w.top_label != null and w.player != null:
+		w.top_label.text = "#%d" % w.player.number if compact else "#%d [%s]" % [w.player.number, ButtonHub.get_key_label(w.player.slot)]
+		w.top_label.add_theme_font_size_override("font_size", font_sz)
+		w.top_label.offset_top = 2.0 if compact else 5.0
+	if w.status_label != null:
+		w.status_label.add_theme_font_size_override("font_size", font_sz)
+		w.status_label.offset_top = -(float(font_sz) + 10.0)
+		w.status_label.offset_bottom = -2.0 if compact else -5.0
+	if w.fallback_anchor != null and w.fallback_anchor.visible:
+		var sc: float = clampf(side / 260.0, 0.22, 0.58)
+		w.fallback_anchor.scale = Vector2(sc, sc)
+		w.fallback_anchor.position = Vector2(side * 0.5, side * 0.78)
 
 
 func _tick_ready_check(delta: float) -> void:
+	_sync_ready_overlays()
+
+	# Release any bot ready-tap inputs after their brief hold duration.
+	var rel_keys: Array = _ready_bot_release_timers.keys()
+	for pid_var: Variant in rel_keys:
+		var pid: int = int(pid_var)
+		var rem: float = float(_ready_bot_release_timers[pid]) - delta
+		if rem <= 0.0:
+			_ready_bot_release_timers.erase(pid)
+			Players.set_bot_input(pid, false)
+		else:
+			_ready_bot_release_timers[pid] = rem
+
 	if _ready_all_done_timer >= 0.0:
 		_ready_all_done_timer -= delta
 		if _ready_all_done_timer <= 0.0:
@@ -619,47 +800,78 @@ func _tick_ready_check(delta: float) -> void:
 		var t: float = float(_ready_bot_timers[pid]) - delta
 		_ready_bot_timers[pid] = t
 		if t <= 0.0:
-			_mark_player_ready(pid)
+			# Trigger a real bot button press so the bot performs the actual game action
+			# (e.g., jumping in RunnerRows) while turning its translucent square green.
+			if Players.is_held(pid):
+				_mark_player_ready(pid)
+			else:
+				Players.set_bot_input(pid, true)
+				_ready_bot_release_timers[pid] = _ready_rng.randf_range(0.06, 0.26)
+				if not _ready_pids.has(pid):
+					_mark_player_ready(pid)
 
 
 func _on_player_pressed(pid: int) -> void:
 	if _phase != Phase.READY:
 		return
-	if not _ready_cards.has(pid):
+	if not _ready_overlays.has(pid):
 		return
 	_mark_player_ready(pid)
 
 
 func _mark_player_ready(pid: int) -> void:
-	if not _ready_cards.has(pid):
+	var w: ReadyOverlayWidget = _ready_overlays.get(pid, null) as ReadyOverlayWidget
+	if w == null:
 		return
-	Sfx.play_note(pid)
-	var card: Dictionary = _ready_cards[pid] as Dictionary
-	var ch: PartyCharacter = card["char"] as PartyCharacter
-	if ch != null and is_instance_valid(ch):
-		ch.play_anim(&"jump")
-		var tw: Tween = create_tween()
-		tw.tween_property(ch, "position:y", -32.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(ch, "position:y", 0.0, 0.16).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-		tw.tween_callback(func() -> void:
-			if is_instance_valid(ch):
-				ch.play_anim(&"idle")
+
+	if _minigame == null or not _minigame.handles_ready_audio():
+		Sfx.play_note(pid)
+
+	# If using a fallback character (minigame didn't supply a live anchor), hop it here.
+	if not w.uses_live_anchor and w.fallback_char != null and is_instance_valid(w.fallback_char):
+		w.fallback_char.play_anim(&"jump")
+		var ch_ref: PartyCharacter = w.fallback_char
+		var tw_c: Tween = create_tween()
+		tw_c.tween_property(ch_ref, "position:y", -32.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw_c.tween_property(ch_ref, "position:y", 0.0, 0.16).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tw_c.tween_callback(func() -> void:
+			if is_instance_valid(ch_ref):
+				ch_ref.play_anim(&"idle")
 		)
 
-	if not _ready_pids.has(pid):
+	var first_tap: bool = not _ready_pids.has(pid)
+	if first_tap:
 		_ready_pids[pid] = true
-		var st: StyleBoxFlat = card["style"] as StyleBoxFlat
-		var lbl: Label = card["status"] as Label
-		st.border_color = ACCENT_GREEN
-		st.set_border_width_all(3)
-		st.bg_color = Color(0.90, 0.98, 0.91, 1.0)
-		lbl.text = "READY!"
-		lbl.add_theme_color_override("font_color", ACCENT_GREEN)
+		w.is_ready = true
+		w.style.bg_color = READY_DONE_BG
+		w.style.border_color = READY_DONE_BORDER
+		w.style.set_border_width_all(4)
+		w.style.shadow_color = Color(0.16, 0.65, 0.26, 0.42)
+		if w.status_label != null:
+			w.status_label.text = "✓ READY"
+			w.status_label.add_theme_color_override("font_color", Color("#d9ffdf"))
 
 		if _ready_count_label != null:
 			_ready_count_label.text = "%d / %d Ready" % [_ready_pids.size(), _active_players.size()]
-		if _ready_pids.size() >= _active_players.size() and _ready_all_done_timer < 0.0:
-			_ready_all_done_timer = 0.65
+			if _ready_pids.size() >= _active_players.size():
+				_ready_count_label.add_theme_color_override("font_color", Color("#7bf287"))
+		if _active_players.size() > 0 and _ready_pids.size() >= _active_players.size() and _ready_all_done_timer < 0.0:
+			_ready_all_done_timer = READY_ALL_DONE_HOLD_SEC
+
+	# Pop the translucent rounded square on first ready tap (and gently pulse on repeat actions).
+	if w.square != null and is_instance_valid(w.square):
+		if w.pop_tween != null and w.pop_tween.is_valid():
+			w.pop_tween.kill()
+		w.square.pivot_offset = w.square.size * 0.5
+		var peak_sc: float = 1.14 if first_tap else 1.06
+		w.square.scale = Vector2(peak_sc, peak_sc)
+		w.pop_tween = create_tween()
+		w.pop_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		w.pop_tween.tween_property(w.square, "scale", Vector2.ONE, 0.22 if first_tap else 0.14)
+
+
+func _idle_bot_think(pid: int, _delta: float) -> void:
+	Players.set_bot_input(pid, false)
 
 
 # ---------------------------------------------------------------------------
@@ -668,8 +880,22 @@ func _mark_player_ready(pid: int) -> void:
 
 func _enter_countdown_phase() -> void:
 	_phase = Phase.COUNTDOWN
+	# Release any bot inputs triggered during Ready Check and keep bots calm during 3-2-1.
+	for pid_var: Variant in _ready_bot_release_timers.keys():
+		Players.set_bot_input(int(pid_var), false)
+	_ready_bot_release_timers.clear()
+	_ready_bot_timers.clear()
+	_ready_overlays.clear()
+	_ready_overlay_layer = null
+	_ready_count_label = null
+	Players.bot_think_callback = Callable(self, &"_idle_bot_think")
+
 	_clear_ui()
-	_mount_minigame()
+	_ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _minigame == null:
+		_mount_minigame()
+	elif _minigame.is_in_ready_mode:
+		_minigame.exit_ready_mode()
 
 	_countdown_backdrop = ColorRect.new()
 	_countdown_backdrop.color = Color(0.10, 0.11, 0.15, 0.42)

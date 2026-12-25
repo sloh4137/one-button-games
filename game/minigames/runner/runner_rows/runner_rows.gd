@@ -98,8 +98,57 @@ func setup(players: Array[Player], p_options: Dictionary = {}) -> void:
 	_refresh_leftover()
 
 
+func enter_ready_mode() -> void:
+	super.enter_ready_mode()
+	if not Players.player_pressed.is_connected(_on_player_pressed):
+		Players.player_pressed.connect(_on_player_pressed)
+	if not Players.player_released.is_connected(_on_player_released):
+		Players.player_released.connect(_on_player_released)
+	for lane_var: Variant in _lanes.values():
+		var lane: RunnerLane = lane_var as RunnerLane
+		if lane != null:
+			lane.set_ready_practice(true)
+	if _hud_layer != null:
+		_hud_layer.visible = false
+
+
+func exit_ready_mode() -> void:
+	super.exit_ready_mode()
+	_release_all_sustained_notes()
+	for lane_var: Variant in _lanes.values():
+		var lane: RunnerLane = lane_var as RunnerLane
+		if lane != null:
+			lane.set_ready_practice(false)
+	if _hud_layer != null:
+		_hud_layer.visible = true
+
+
+func handles_ready_audio() -> bool:
+	return true
+
+
+func get_player_ready_anchor(pid: int) -> Dictionary:
+	if _split == null:
+		return {}
+	var lane: RunnerLane = _lanes.get(pid, null) as RunnerLane
+	if lane == null:
+		return {}
+	var bounds: Rect2 = _split.get_cell_screen_rect(pid)
+	if bounds.size.x <= 1.0 or bounds.size.y <= 1.0:
+		return {}
+	var center: Vector2 = _split.world_to_screen(pid, lane.get_ready_world_center())
+	var side: float = lane.get_ready_world_square_size() * _split.get_world_scale_to_screen(pid)
+	return {
+		"center": center,
+		"size": side,
+		"bounds": bounds,
+	}
+
+
 func start() -> void:
 	super.start()
+	if _hud_layer != null:
+		_hud_layer.visible = true
 	if not Players.player_pressed.is_connected(_on_player_pressed):
 		Players.player_pressed.connect(_on_player_pressed)
 	if not Players.player_released.is_connected(_on_player_released):
@@ -129,7 +178,30 @@ func _physics_process(delta: float) -> void:
 		_step_round_conclusion(delta)
 		return
 
+	if is_in_ready_mode:
+		for p: Player in active_players:
+			var pid: int = p.pid
+			var lane: RunnerLane = _lanes.get(pid, null) as RunnerLane
+			if lane == null:
+				continue
+			var held: bool = Players.is_held(pid)
+			lane.step_ready_practice(delta, held)
+			if lane.body.just_jumped:
+				if lane.body.is_holding_jump:
+					Sfx.note_on(pid)
+					_sustained_notes[pid] = true
+				else:
+					Sfx.play_note(pid)
+			if lane.body.just_released_hold and _sustained_notes.has(pid):
+				Sfx.note_off(pid)
+				_sustained_notes.erase(pid)
+		return
+
 	if not is_running:
+		for p: Player in active_players:
+			var lane: RunnerLane = _lanes.get(p.pid, null) as RunnerLane
+			if lane != null:
+				lane.step_ready_settle(delta)
 		return
 
 	_elapsed += delta
@@ -248,7 +320,7 @@ static func build_results(
 # ---------------------------------------------------------------------------
 
 func _on_player_pressed(pid: int) -> void:
-	if not is_running or _round_concluding:
+	if (not is_running and not is_in_ready_mode) or _round_concluding:
 		return
 	if not bool(_alive.get(pid, false)):
 		return
@@ -261,7 +333,7 @@ func _on_player_released(pid: int) -> void:
 	if _sustained_notes.has(pid):
 		Sfx.note_off(pid)
 		_sustained_notes.erase(pid)
-	if not is_running or _round_concluding:
+	if (not is_running and not is_in_ready_mode) or _round_concluding:
 		return
 	var lane: RunnerLane = _lanes.get(pid, null) as RunnerLane
 	if lane != null:

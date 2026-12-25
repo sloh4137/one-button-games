@@ -693,6 +693,15 @@ class TestG7CourseAndRoundSimulation(unittest.TestCase):
         self.assertIn("is_clear_for_victory", lane_src)
         self.assertIn("step_victory_runout", lane_src)
         self.assertIn("_draw_speed_lines", lane_src)
+        # Verify RunnerRows / RunnerLane support in-place Ready Check jumping from idle pose
+        self.assertIn("func enter_ready_mode", rr_src)
+        self.assertIn("func exit_ready_mode", rr_src)
+        self.assertIn("func handles_ready_audio", rr_src)
+        self.assertIn("func get_player_ready_anchor", rr_src)
+        self.assertIn("step_ready_practice", lane_src)
+        self.assertIn("step_ready_settle", lane_src)
+        self.assertIn("get_ready_world_center", lane_src)
+        self.assertIn('body.get_anim_name(&"idle")', lane_src)
 
     def test_32_player_round_placements_and_scoreboard_points(self) -> None:
         """Simulates a full 32-player round (28 bots + 4 keyboard players) plus ties & time-limit."""
@@ -884,6 +893,11 @@ class TestG7FilesAndWiringIntegrity(unittest.TestCase):
         self.assertIn("set_gamepad_layout", menu_src)
 
         # Godot 4 static typing guards across all new/touched GDScript files
+        split_gd = GAME_DIR / "core" / "split_screen.gd"
+        split_src = split_gd.read_text(encoding="utf-8")
+        for sym in ("map_world_point_to_cell_screen", "get_cell_screen_rect", "world_to_screen"):
+            self.assertIn(sym, split_src, f"Missing '{sym}' in split_screen.gd")
+
         for gd_path in (
             RUNNER_BODY_GD,
             COURSE_GD,
@@ -898,6 +912,7 @@ class TestG7FilesAndWiringIntegrity(unittest.TestCase):
             HOST_CURSOR_GD,
             MENU_GD,
             SHELL_GD,
+            split_gd,
         ):
             src = gd_path.read_text(encoding="utf-8")
             self.assertNotIn("as Array[", src, f"Invalid Godot 4 typed array cast in {gd_path}")
