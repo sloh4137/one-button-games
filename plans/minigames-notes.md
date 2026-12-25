@@ -2,9 +2,9 @@
 
 ## Overview
 
-Plan to build the minigames for the One Button Games project.
+Notes to build the minigames for the One Button Games project.
 
-## Games
+## Game Notes
 
 Maybe the story line could be wuxia-training in a cultivation school.
 
@@ -33,7 +33,7 @@ Maybe the story line could be wuxia-training in a cultivation school.
       - Aiming is a line is a direction ray shooting out from them that moves up and down that appears when they hold down the button and fires when they release 
       - Always aims towards the direction they want? Or need to double tap button quickly to flip? Maybe always aims is better
     - Can have variants of this game where they fight each other and another variant where they're all fighting a big bad guy and can collide with each other
-  - Basketball game as post-big boss challenge where they work together same style as the arena fighter but 
+  - Basketball game as post-big boss challenge where they work together same style as the arena fighter but now shooting a basketball instead of the swords. Show an arc representing the potential path of the basketball. 
 
 
 Story sequence can go:
