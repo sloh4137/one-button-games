@@ -11,6 +11,7 @@ const SAVE_PATH: String = "user://party_save.json"
 const SAVE_TMP_PATH: String = "user://party_save.json.tmp"
 const SCREENSHOT_DIR: String = "user://screenshots"
 const SAVE_VERSION: int = 1
+const PRACTICE_DURATION_SEC: float = 30.0
 
 const BOOT_SCENE: String = "res://scenes/boot/boot.tscn"
 const JOIN_SCENE: String = "res://scenes/join/join_screen.tscn"
@@ -129,6 +130,44 @@ func start_free_play(info: MinigameInfo, extra_options: Dictionary = {}) -> bool
 	return start_playlist(pl, 0)
 
 
+## Launches an unscored 30-second Practice round for `info` (triggered by host X / P).
+## Never modifies Scoreboard totals or rounds_played.
+func start_practice(info: MinigameInfo, extra_options: Dictionary = {}) -> bool:
+	if info == null:
+		return false
+	party_active = true
+	Players.allow_join = false
+	var merged_opts: Dictionary = info.default_options.duplicate(true)
+	for k: Variant in extra_options.keys():
+		merged_opts[k] = extra_options[k]
+	merged_opts["practice"] = true
+	merged_opts["round_seconds"] = PRACTICE_DURATION_SEC
+	pending_minigame_info = info
+	pending_minigame_options = merged_opts
+	return _change_scene(SHELL_SCENE)
+
+
+## Handles exiting a Practice round without recording any points to Scoreboard.
+## `action`: "play_real" | "practice_again" | "menu"
+func complete_practice_round(info: MinigameInfo, action: String = "menu") -> void:
+	get_tree().paused = false
+	Players.bot_think_callback = Callable()
+	apply_party_audio_settings()
+	if info == null or action == "menu":
+		if current_playlist != null:
+			_clear_playlist_state()
+		go_to_menu()
+		return
+	if action == "practice_again":
+		start_practice(info)
+		return
+	# "play_real": launch the full scored round cleanly.
+	if current_playlist != null and playlist_index >= 0 and playlist_index < current_playlist.size():
+		_launch_current_playlist_entry(true)
+	else:
+		start_free_play(info)
+
+
 ## Starts executing a Playlist (Free Play or Story) from `start_index`.
 func start_playlist(playlist: Playlist, start_index: int = 0) -> bool:
 	if playlist == null or playlist.is_empty():
@@ -146,6 +185,9 @@ func start_playlist(playlist: Playlist, start_index: int = 0) -> bool:
 ## Called by MinigameShell after the Results screen when the host advances.
 ## Applies round points, saves crash-safe state to user://, and opens Scoreboard.
 func complete_minigame_round(info: MinigameInfo, results: MinigameResults) -> void:
+	if bool(pending_minigame_options.get("practice", false)):
+		complete_practice_round(info, "menu")
+		return
 	get_tree().paused = false
 	Players.bot_think_callback = Callable()
 	apply_party_audio_settings()

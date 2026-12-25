@@ -62,6 +62,7 @@ var _confirm_title: Label = null
 var _confirm_body: Label = null
 var _settings_mode_val: Label = null
 var _settings_scale_val: Label = null
+var _settings_gamepad_val: Label = null
 var _settings_panels: Dictionary = {}
 var _confirm_panels: Dictionary = {}
 var _pending_confirm_action: String = ""
@@ -95,6 +96,7 @@ func _connect_signals() -> void:
 	_cursor.focus_changed.connect(_on_cursor_focus_changed)
 	_cursor.confirm_pressed.connect(_on_cursor_confirm_pressed)
 	_cursor.back_pressed.connect(_on_cursor_back_pressed)
+	_cursor.practice_pressed.connect(_on_cursor_practice_pressed)
 
 
 func _snap_initial_cursor() -> void:
@@ -170,7 +172,7 @@ func _build_ui() -> void:
 	vbox.add_child(_build_action_bar())
 
 	_status_label = Label.new()
-	_status_label.text = "Host Controller: Arrows / D-pad to choose  ·  Enter / A to select"
+	_status_label.text = "Host Controller: Arrows / D-pad to choose  ·  Enter / A: Play  ·  X / P: Practice (30s, No Points)"
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_label.add_theme_font_size_override("font_size", 18)
 	_status_label.add_theme_color_override("font_color", INK_MUTED)
@@ -212,7 +214,7 @@ func _build_header() -> Control:
 	left.add_child(_summary_label)
 
 	var right: Label = Label.new()
-	right.text = "HOST ONLY\nArrows / D-pad + Enter / A"
+	right.text = "HOST ONLY\nA / Enter: Play  ·  X / P: Practice"
 	right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	right.add_theme_font_override("font", FONT_BOLD)
@@ -235,9 +237,23 @@ func _build_game_card(info: MinigameInfo) -> GameCardWidget:
 	panel.add_theme_stylebox_override("panel", gc.style)
 	gc.panel = panel
 
+	var card_row: HBoxContainer = HBoxContainer.new()
+	card_row.add_theme_constant_override("separation", 18)
+	panel.add_child(card_row)
+
+	if info.icon != null:
+		var icon_rect: TextureRect = TextureRect.new()
+		icon_rect.texture = info.icon
+		icon_rect.custom_minimum_size = Vector2(148, 111)
+		icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		card_row.add_child(icon_rect)
+
 	var pv: VBoxContainer = VBoxContainer.new()
+	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pv.add_theme_constant_override("separation", 10)
-	panel.add_child(pv)
+	card_row.add_child(pv)
 
 	var top: HBoxContainer = HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
@@ -379,6 +395,7 @@ func _build_modals() -> void:
 
 	_settings_mode_val = _add_modal_row(sv, _settings_panels, "set_note_mode", "Note Mode", "PER_PLAYER")
 	_settings_scale_val = _add_modal_row(sv, _settings_panels, "set_scale", "Party Scale", "C Major")
+	_settings_gamepad_val = _add_modal_row(sv, _settings_panels, "set_gamepad_layout", "Controller A/B Layout", "Auto")
 	_add_modal_row(sv, _settings_panels, "set_reset_scores", "Reset Scoreboard", "Keep players, clear scores")
 	_add_modal_row(sv, _settings_panels, "set_new_party", "Start New Party", "Clear players, scores & save")
 	_add_modal_row(sv, _settings_panels, "set_close", "Back to Menu", "Backspace / B")
@@ -504,6 +521,8 @@ func _refresh_all() -> void:
 		_settings_mode_val.text = "PER_POD (shared pod note)" if GameManager.global_note_mode == MusicScale.NoteMode.PER_POD else "PER_PLAYER (unique per player)"
 	if _settings_scale_val != null:
 		_settings_scale_val.text = Sfx.current_scale.display_name()
+	if _settings_gamepad_val != null:
+		_settings_gamepad_val.text = ButtonHub.get_gamepad_layout_label()
 
 	_refresh_focus_styles()
 
@@ -511,7 +530,7 @@ func _refresh_all() -> void:
 func _register_targets() -> void:
 	var targets: Array[HostCursor.Target] = []
 	if _modal_mode == "settings":
-		for id: String in ["set_note_mode", "set_scale", "set_reset_scores", "set_new_party", "set_close"]:
+		for id: String in ["set_note_mode", "set_scale", "set_gamepad_layout", "set_reset_scores", "set_new_party", "set_close"]:
 			var d: Dictionary = _settings_panels[id] as Dictionary
 			targets.append(HostCursor.Target.new(id, "settings", d["panel"] as Control, true, {}))
 		_cursor.set_targets(targets, "set_note_mode")
@@ -583,7 +602,7 @@ func _on_cursor_focus_changed(target: HostCursor.Target) -> void:
 		var gc: GameCardWidget = target.meta.get("card", null) as GameCardWidget
 		if gc != null:
 			if gc.eligible:
-				_status_label.text = "%s — Press Enter / A to play!" % gc.info.title
+				_status_label.text = "%s — Enter / A: Play (Scored)  ·  X / P: Practice (30s, No Points)" % gc.info.title
 			else:
 				_status_label.text = "%s is unavailable: %s (use Join / Edit Players to add players)" % [gc.info.title, gc.reason]
 
@@ -633,6 +652,23 @@ func _on_cursor_back_pressed(_target: HostCursor.Target) -> void:
 	elif _modal_mode == "settings":
 		Sfx.play_degree(0, 4, 0.04)
 		_close_modals()
+
+
+func _on_cursor_practice_pressed(target: HostCursor.Target) -> void:
+	if target == null or _modal_mode != "none":
+		return
+	if target.kind != "minigame":
+		return
+	var gc: GameCardWidget = target.meta.get("card", null) as GameCardWidget
+	if gc == null:
+		return
+	if not gc.eligible:
+		_cursor.play_bump()
+		Sfx.play_degree(0, 3, 0.06)
+		_status_label.text = "Cannot practice %s: %s" % [gc.info.title, gc.reason]
+		return
+	Sfx.play_degree(2, 5, 0.07)
+	GameManager.start_practice(gc.info)
 
 
 func _open_settings_modal() -> void:
@@ -690,6 +726,13 @@ func _handle_settings_action(id: String) -> void:
 			var nxt: Dictionary = SCALE_CHOICES[(cur_idx + 1) % SCALE_CHOICES.size()]
 			GameManager.set_party_scale(String(nxt["preset"]), int(nxt["root"]))
 			Sfx.play_winner_jingle()
+			_refresh_all()
+		"set_gamepad_layout":
+			var order: Array[String] = ["auto", "nintendo", "standard"]
+			var cur_i: int = order.find(ButtonHub.gamepad_layout_mode)
+			var next_layout: String = order[(cur_i + 1) % order.size()]
+			ButtonHub.set_gamepad_layout_mode(next_layout)
+			Sfx.play_degree(2, 5, 0.05)
 			_refresh_all()
 		"set_reset_scores":
 			Sfx.play_degree(0, 4, 0.05)

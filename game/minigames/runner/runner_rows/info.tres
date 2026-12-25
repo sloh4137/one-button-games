@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="PackedScene" path="res://minigames/runner/runner_rows/runner_rows.tscn" id="2_scene"]
+[ext_resource type="Texture2D" path="res://art/ui/runner_rows_icon.png" id="3_icon"]
+[ext_resource type="Texture2D" path="res://art/ui/runner_rows_title_card.png" id="4_title_card"]
+
+[resource]
+script = ExtResource("1_info")
+id = "runner_rows"
+title = "Runner Rows"
+tagline = "Tap for low jumps, hold for high jumps — last runner standing wins!"
+how_to_play = "Everyone runs the exact same course in their own row. Tap your button for a LOW jump, or hold it for a HIGH jump over tall obstacles! Press just before landing to buffer your next jump. Last runner standing wins!"
+icon = ExtResource("3_icon")
+title_card = ExtResource("4_title_card")
+scene = ExtResource("2_scene")
+min_players = 1
+max_players = 32
+layout = 1
+team_size = 1
+needs_full_pods = false
+min_pods = 1
+allows_host_player = true
+note_mode = -1
+round_seconds = 60.0
+default_options = {}

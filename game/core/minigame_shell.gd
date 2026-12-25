@@ -35,6 +35,7 @@ enum Phase {
 var _phase: Phase = Phase.TITLE
 var _info: MinigameInfo = null
 var _options: Dictionary = {}
+var _is_practice: bool = false
 var _active_players: Array[Player] = []
 var _spectators: Array[Player] = []
 
@@ -48,6 +49,7 @@ var _pause_menu: PauseMenu = null
 
 ## Title phase looping demo state
 var _demo_char: PartyCharacter = null
+var _runner_demo: RunnerDemo = null
 var _demo_badge: Label = null
 var _demo_timer: float = 0.0
 var _demo_jumping: bool = false
@@ -70,6 +72,9 @@ var _countdown_go_fade: float = -1.0
 func _ready() -> void:
 	_info = GameManager.pending_minigame_info
 	_options = GameManager.pending_minigame_options.duplicate(true)
+	_is_practice = bool(_options.get("practice", false))
+	if _is_practice:
+		_options["round_seconds"] = GameManager.PRACTICE_DURATION_SEC
 	if _info == null:
 		var all_games: Array[MinigameInfo] = MinigameRegistry.get_all()
 		if not all_games.is_empty():
@@ -146,6 +151,29 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_pause_menu.open()
 			return
+		elif _is_practice:
+			get_viewport().set_input_as_handled()
+			Sfx.play_degree(0, 4, 0.05)
+			GameManager.complete_practice_round(_info, "menu")
+			return
+
+	if event.is_action_pressed(&"host_practice", false):
+		match _phase:
+			Phase.TITLE:
+				get_viewport().set_input_as_handled()
+				_is_practice = true
+				_options["practice"] = true
+				_options["round_seconds"] = GameManager.PRACTICE_DURATION_SEC
+				GameManager.pending_minigame_options = _options.duplicate(true)
+				Sfx.play_degree(2, 5, 0.05)
+				_enter_ready_phase()
+				return
+			Phase.RESULTS:
+				if _is_practice:
+					get_viewport().set_input_as_handled()
+					Sfx.play_degree(2, 5, 0.05)
+					GameManager.complete_practice_round(_info, "practice_again")
+					return
 
 	if event.is_action_pressed(&"host_confirm", false):
 		match _phase:
@@ -160,7 +188,10 @@ func _input(event: InputEvent) -> void:
 			Phase.RESULTS:
 				get_viewport().set_input_as_handled()
 				Sfx.play_degree(4, 5, 0.06)
-				GameManager.complete_minigame_round(_info, _results)
+				if _is_practice:
+					GameManager.complete_practice_round(_info, "play_real")
+				else:
+					GameManager.complete_minigame_round(_info, _results)
 
 
 # ---------------------------------------------------------------------------
@@ -220,6 +251,8 @@ func _enter_title_phase() -> void:
 	meta_v.add_theme_constant_override("separation", 8)
 	top_h.add_child(meta_v)
 
+	if _is_practice:
+		meta_v.add_child(_make_pill("PRACTICE · 30s · NO POINTS", ACCENT_CORAL))
 	meta_v.add_child(_make_pill(_info.layout_label(), ACCENT_BLUE))
 	var mode_str: String = "PER_POD" if Sfx.note_mode == MusicScale.NoteMode.PER_POD else "PER_PLAYER"
 	meta_v.add_child(_make_pill("%s · %s" % [Sfx.current_scale.display_name(), mode_str], ACCENT_GREEN))
@@ -246,6 +279,15 @@ func _enter_title_phase() -> void:
 	how_hdr.add_theme_font_size_override("font_size", 30)
 	how_hdr.add_theme_color_override("font_color", ACCENT_BLUE)
 	how_v.add_child(how_hdr)
+
+	if _info.title_card != null:
+		var tc_rect: TextureRect = TextureRect.new()
+		tc_rect.texture = _info.title_card
+		tc_rect.custom_minimum_size = Vector2(0, 185)
+		tc_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tc_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tc_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		how_v.add_child(tc_rect)
 
 	var how_body: Label = Label.new()
 	how_body.text = _info.how_to_play if _info.how_to_play != "" else "Tap your button to play!"
@@ -294,32 +336,44 @@ func _enter_title_phase() -> void:
 	demo_mount.custom_minimum_size = Vector2(260, 220)
 	demo_v.add_child(demo_mount)
 
-	var anchor: Node2D = Node2D.new()
-	anchor.scale = Vector2(0.85, 0.85)
-	demo_mount.add_child(anchor)
-	demo_mount.resized.connect(func() -> void:
-		if is_instance_valid(anchor) and is_instance_valid(demo_mount):
-			anchor.position = Vector2(demo_mount.size.x * 0.5, demo_mount.size.y * 0.86)
-	)
-	anchor.position = Vector2(180.0, 210.0)
-
-	_demo_char = CHARACTER_SCENE.instantiate() as PartyCharacter
-	if not _active_players.is_empty():
-		var sample_p: Player = _active_players[0]
-		sample_p.apply_to_character(_demo_char, Players.get_hat_texture(sample_p.hat_id))
-	else:
-		_demo_char.player_color = Color("#ca3c25")
-		_demo_char.set_hat_by_name("party")
-	_demo_char.player_number = 0
-	_demo_char.play_anim(&"idle")
-	anchor.add_child(_demo_char)
-
 	_demo_badge = Label.new()
-	_demo_badge.text = "Wait for GO..."
+	_demo_badge.text = "Tap = Low  ·  Hold = High" if _uses_runner_demo() else "Wait for GO..."
 	_demo_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_demo_badge.add_theme_font_override("font", FONT_BOLD)
 	_demo_badge.add_theme_font_size_override("font_size", 26)
 	_demo_badge.add_theme_color_override("font_color", INK_DARK)
+
+	var sample_p: Player = _active_players[0] if not _active_players.is_empty() else null
+	if _uses_runner_demo():
+		_runner_demo = RunnerDemo.new()
+		_runner_demo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		demo_mount.add_child(_runner_demo)
+		_runner_demo.setup_player(sample_p)
+		_runner_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
+			if _demo_badge != null and is_instance_valid(_demo_badge):
+				_demo_badge.text = txt
+				_demo_badge.add_theme_color_override("font_color", col)
+		)
+	else:
+		var anchor: Node2D = Node2D.new()
+		anchor.scale = Vector2(0.85, 0.85)
+		demo_mount.add_child(anchor)
+		demo_mount.resized.connect(func() -> void:
+			if is_instance_valid(anchor) and is_instance_valid(demo_mount):
+				anchor.position = Vector2(demo_mount.size.x * 0.5, demo_mount.size.y * 0.86)
+		)
+		anchor.position = Vector2(180.0, 210.0)
+
+		_demo_char = CHARACTER_SCENE.instantiate() as PartyCharacter
+		if sample_p != null:
+			sample_p.apply_to_character(_demo_char, Players.get_hat_texture(sample_p.hat_id))
+		else:
+			_demo_char.player_color = Color("#ca3c25")
+			_demo_char.set_hat_by_name("party")
+		_demo_char.player_number = 0
+		_demo_char.play_anim(&"idle")
+		anchor.add_child(_demo_char)
+
 	demo_v.add_child(_demo_badge)
 
 	_demo_timer = 0.0
@@ -327,14 +381,17 @@ func _enter_title_phase() -> void:
 
 	# Footer host prompt
 	var footer: PanelContainer = PanelContainer.new()
-	footer.add_theme_stylebox_override("panel", _make_box(ACCENT_GREEN, INK_DARK, 3, 14, 24, 14))
+	footer.add_theme_stylebox_override("panel", _make_box(ACCENT_BLUE if _is_practice else ACCENT_GREEN, INK_DARK, 3, 14, 24, 14))
 	vbox.add_child(footer)
 
 	var foot_lbl: Label = Label.new()
-	foot_lbl.text = "HOST: Press Enter / A to start Ready Check    ·    Backspace / B for Pause Menu"
+	if _is_practice:
+		foot_lbl.text = "PRACTICE MODE (30s · NO POINTS)    ·    HOST: Enter / A to start Ready Check    ·    Backspace / B for Pause"
+	else:
+		foot_lbl.text = "HOST: Enter / A to Play    ·    X / P for Practice (30s, No Points)    ·    Backspace / B for Pause"
 	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot_lbl.add_theme_font_override("font", FONT_BOLD)
-	foot_lbl.add_theme_font_size_override("font_size", 24)
+	foot_lbl.add_theme_font_size_override("font_size", 23)
 	foot_lbl.add_theme_color_override("font_color", Color.WHITE)
 	footer.add_child(foot_lbl)
 
@@ -414,7 +471,7 @@ func _enter_ready_phase() -> void:
 	hdr_card.add_child(hdr_h)
 
 	var hdr_lbl: Label = Label.new()
-	hdr_lbl.text = "READY CHECK — TAP YOUR BUTTON!"
+	hdr_lbl.text = "PRACTICE READY CHECK (30s · NO POINTS) — TAP YOUR BUTTON!" if _is_practice else "READY CHECK — TAP YOUR BUTTON!"
 	hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr_lbl.add_theme_font_override("font", FONT_BOLD)
 	hdr_lbl.add_theme_font_size_override("font_size", 36)
@@ -720,12 +777,21 @@ func _enter_results_phase() -> void:
 
 	# Header
 	var title_lbl: Label = Label.new()
-	title_lbl.text = "%s — RESULTS!" % _info.title.to_upper()
+	title_lbl.text = "%s — PRACTICE COMPLETE!" % _info.title.to_upper() if _is_practice else "%s — RESULTS!" % _info.title.to_upper()
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_lbl.add_theme_font_override("font", FONT_BOLD)
 	title_lbl.add_theme_font_size_override("font_size", 46)
 	title_lbl.add_theme_color_override("font_color", INK_DARK)
 	vbox.add_child(title_lbl)
+
+	if _is_practice:
+		var prac_lbl: Label = Label.new()
+		prac_lbl.text = "PRACTICE ROUND — No points were added to the Scoreboard"
+		prac_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		prac_lbl.add_theme_font_override("font", FONT_BOLD)
+		prac_lbl.add_theme_font_size_override("font_size", 22)
+		prac_lbl.add_theme_color_override("font_color", ACCENT_BLUE)
+		vbox.add_child(prac_lbl)
 
 	# Top-3 Podium
 	vbox.add_child(_build_podium(ordered_pids, norm_places, round_points))
@@ -757,14 +823,17 @@ func _enter_results_phase() -> void:
 
 	# Host prompt
 	var foot_card: PanelContainer = PanelContainer.new()
-	foot_card.add_theme_stylebox_override("panel", _make_box(ACCENT_GREEN, INK_DARK, 3, 14, 24, 12))
+	foot_card.add_theme_stylebox_override("panel", _make_box(ACCENT_BLUE if _is_practice else ACCENT_GREEN, INK_DARK, 3, 14, 24, 12))
 	vbox.add_child(foot_card)
 
 	var foot_lbl: Label = Label.new()
-	foot_lbl.text = "HOST: Press Enter / A to see the Running Scoreboard ▶"
+	if _is_practice:
+		foot_lbl.text = "HOST: Enter / A: Play for Real ▶    ·    X / P: Practice Again    ·    Backspace / B: Menu"
+	else:
+		foot_lbl.text = "HOST: Press Enter / A to see the Running Scoreboard ▶"
 	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot_lbl.add_theme_font_override("font", FONT_BOLD)
-	foot_lbl.add_theme_font_size_override("font_size", 24)
+	foot_lbl.add_theme_font_size_override("font_size", 23)
 	foot_lbl.add_theme_color_override("font_color", Color.WHITE)
 	foot_card.add_child(foot_lbl)
 
@@ -834,7 +903,7 @@ func _build_podium(ordered_pids: Array[int], norm_places: Dictionary, round_poin
 		sv.add_child(pl_lbl)
 
 		var pts_lbl: Label = Label.new()
-		pts_lbl.text = "+%d pts" % pts
+		pts_lbl.text = "PRACTICE" if _is_practice else "+%d pts" % pts
 		pts_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pts_lbl.add_theme_font_override("font", FONT_BOLD)
 		pts_lbl.add_theme_font_size_override("font_size", 22)
@@ -897,12 +966,12 @@ func _build_result_row(pid: int, place_str: String, pts: int, detail: String, is
 		h.add_child(det_lbl)
 
 	var pts_lbl: Label = Label.new()
-	pts_lbl.text = "+%d pts" % pts
-	pts_lbl.custom_minimum_size = Vector2(92, 0)
+	pts_lbl.text = "PRACTICE" if _is_practice else "+%d pts" % pts
+	pts_lbl.custom_minimum_size = Vector2(110, 0)
 	pts_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	pts_lbl.add_theme_font_override("font", FONT_BOLD)
-	pts_lbl.add_theme_font_size_override("font_size", 22)
-	pts_lbl.add_theme_color_override("font_color", INK_MUTED if is_spectator else ACCENT_GREEN)
+	pts_lbl.add_theme_font_size_override("font_size", 20 if _is_practice else 22)
+	pts_lbl.add_theme_color_override("font_color", INK_MUTED if (is_spectator or _is_practice) else ACCENT_GREEN)
 	h.add_child(pts_lbl)
 
 	return panel
@@ -939,12 +1008,17 @@ func _on_pause_quit() -> void:
 # Helpers
 # ---------------------------------------------------------------------------
 
+func _uses_runner_demo() -> bool:
+	return _info != null and (_info.id.begins_with("runner") or _info.id == "hurdle_race")
+
+
 func _clear_ui() -> void:
 	if _ui_root == null:
 		return
 	for child: Node in _ui_root.get_children():
 		child.queue_free()
 	_demo_char = null
+	_runner_demo = null
 	_demo_badge = null
 	_countdown_backdrop = null
 	_countdown_label = null

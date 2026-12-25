@@ -4,6 +4,7 @@ extends Node
 ## are listed here explicitly in display order.
 
 const MINIGAME_PATHS: Array[String] = [
+	"res://minigames/runner/runner_rows/info.tres",
 	"res://minigames/press_to_win/info.tres",
 	"res://minigames/press_to_win/info_team.tres",
 ]

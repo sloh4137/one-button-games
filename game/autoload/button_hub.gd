@@ -78,15 +78,23 @@ var _last_udp_msg_sec: float = -1.0
 var _last_status_sec: float = -1.0
 var _receiver_ok: bool = false
 
-## Connected gamepad device_id -> name
+## Face-button layout mode for host gamepads:
+##   "auto"     — auto-detects controller via USB/BT Vendor ID (GUID/joy_info) & name;
+##                defaults to Nintendo (A=Right, B=Bottom) for unknown controllers
+##   "nintendo" — Nintendo face labels (A=Right, B=Bottom, X=Top)
+##   "standard" — Xbox / Steam Deck / PlayStation (A=Bottom, B=Right, X=Left)
+const DEFAULT_GAMEPAD_LAYOUT: String = "nintendo"
+var gamepad_layout_mode: String = "auto"
+
+## Connected gamepad device_id -> { "name": String, "guid": String, "layout": String }
 var _connected_gamepads: Dictionary = {}
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_init_slot_tables()
-	_ensure_host_actions()
 	_init_gamepads()
+	_ensure_host_actions()
 	_bind_udp()
 
 
@@ -240,11 +248,98 @@ func get_host_gamepads() -> Array[Dictionary]:
 	ids.sort()
 	for id_var: Variant in ids:
 		var device_id: int = int(id_var)
+		var entry: Dictionary = _connected_gamepads[device_id] as Dictionary
 		out.append({
 			"id": device_id,
-			"name": String(_connected_gamepads[device_id]),
+			"name": String(entry.get("name", "")),
+			"guid": String(entry.get("guid", "")),
+			"layout": String(entry.get("layout", "unknown")),
 		})
 	return out
+
+
+## Extracts lowercase 4-hex-char USB/Bluetooth Vendor ID (e.g. "057e" for Nintendo,
+## "045e" for Microsoft/Xbox, "054c" for Sony, "28de" for Valve) from joy_info or SDL GUID.
+static func extract_vendor_id_hex(joy_guid: String, joy_info: Dictionary = {}) -> String:
+	var vid_var: Variant = joy_info.get("vendor_id", null)
+	if vid_var is int and int(vid_var) > 0:
+		return "%04x" % int(vid_var)
+	if vid_var is String:
+		var cleaned: String = String(vid_var).strip_edges().to_lower().trim_prefix("0x")
+		if cleaned.length() == 4:
+			return cleaned
+	# SDL2 GUID layout (32 hex chars): bytes 4..5 are little-endian 16-bit Vendor ID.
+	var g: String = joy_guid.strip_edges().to_lower()
+	if g.length() >= 12:
+		var lo: String = g.substr(8, 2)
+		var hi: String = g.substr(10, 2)
+		var vid_hex: String = hi + lo
+		if vid_hex != "0000":
+			return vid_hex
+	return ""
+
+
+## Classifies a connected controller as "nintendo", "standard" (Xbox/PS/Steam Deck),
+## or "unknown" using USB/Bluetooth Vendor ID (GUID / joy_info) and device name.
+static func detect_gamepad_layout(joy_name: String, joy_guid: String = "", joy_info: Dictionary = {}) -> String:
+	var vid: String = extract_vendor_id_hex(joy_guid, joy_info)
+	if vid in ["057e", "2dc8", "0f0d", "20d6"]:
+		return "nintendo"
+	if vid in ["045e", "054c", "28de"]:
+		return "standard"
+
+	var low: String = joy_name.to_lower()
+	for kw: String in ["nintendo", "switch", "joy-con", "joycon", "pro controller", "8bitdo", "gamecube", "snes", "wii"]:
+		if low.contains(kw):
+			return "nintendo"
+	for kw: String in ["xbox", "x-box", "xinput", "microsoft", "playstation", "dualshock", "dualsense", "ps4", "ps5", "ps3", "sony", "steam deck", "steam virtual", "valve"]:
+		if low.contains(kw):
+			return "standard"
+	return "unknown"
+
+
+## Returns true when a gamepad device name/GUID indicates a Nintendo face-button layout.
+static func is_nintendo_gamepad_name(joy_name: String, joy_guid: String = "", joy_info: Dictionary = {}) -> bool:
+	return detect_gamepad_layout(joy_name, joy_guid, joy_info) == "nintendo"
+
+
+func uses_nintendo_face_layout() -> bool:
+	if gamepad_layout_mode == "nintendo":
+		return true
+	if gamepad_layout_mode == "standard":
+		return false
+
+	# "auto": inspect connected controllers; prefer explicit hardware detection,
+	# falling back to DEFAULT_GAMEPAD_LAYOUT ("nintendo") when unknown or none connected.
+	var saw_standard: bool = false
+	for entry_var: Variant in _connected_gamepads.values():
+		var entry: Dictionary = entry_var as Dictionary
+		var detected: String = String(entry.get("layout", "unknown"))
+		if detected == "nintendo":
+			return true
+		if detected == "standard":
+			saw_standard = true
+	if saw_standard:
+		return false
+	return DEFAULT_GAMEPAD_LAYOUT == "nintendo"
+
+
+func set_gamepad_layout_mode(mode: String) -> void:
+	if mode != "auto" and mode != "nintendo" and mode != "standard":
+		mode = "auto"
+	gamepad_layout_mode = mode
+	_ensure_host_actions()
+
+
+func get_gamepad_layout_label() -> String:
+	var active: String = "Nintendo (A=Right)" if uses_nintendo_face_layout() else "Standard (A=Bottom)"
+	match gamepad_layout_mode:
+		"nintendo":
+			return "Nintendo (A=Right, X=Top)"
+		"standard":
+			return "Standard (A=Bottom, X=Left)"
+		_:
+			return "Auto → %s" % active
 
 
 ## Parses a decoded bridge JSON message ("pod" or "status").
@@ -383,26 +478,47 @@ func _set_source_held(slot: int, source: StringName, pressed: bool, now_sec: flo
 func _init_gamepads() -> void:
 	_connected_gamepads.clear()
 	for device_id: int in Input.get_connected_joypads():
-		_connected_gamepads[device_id] = Input.get_joy_name(device_id)
+		_register_gamepad(device_id)
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
 
+func _register_gamepad(device_id: int) -> Dictionary:
+	var joy_name: String = Input.get_joy_name(device_id)
+	var joy_guid: String = Input.get_joy_guid(device_id)
+	var joy_info: Dictionary = Input.get_joy_info(device_id)
+	var detected: String = detect_gamepad_layout(joy_name, joy_guid, joy_info)
+	var entry: Dictionary = {
+		"name": joy_name,
+		"guid": joy_guid,
+		"layout": detected,
+	}
+	_connected_gamepads[device_id] = entry
+	return entry
+
+
 func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
 	if connected:
-		var joy_name: String = Input.get_joy_name(device_id)
-		_connected_gamepads[device_id] = joy_name
-		host_gamepad_changed.emit(true, joy_name)
+		var entry: Dictionary = _register_gamepad(device_id)
+		_ensure_host_actions()
+		host_gamepad_changed.emit(true, String(entry["name"]))
 	else:
-		var joy_name: String = String(_connected_gamepads.get(device_id, "Gamepad %d" % device_id))
+		var old_entry: Variant = _connected_gamepads.get(device_id, null)
+		var joy_name: String = String((old_entry as Dictionary).get("name", "Gamepad %d" % device_id)) if old_entry is Dictionary else ("Gamepad %d" % device_id)
 		_connected_gamepads.erase(device_id)
+		_ensure_host_actions()
 		host_gamepad_changed.emit(false, joy_name)
 		host_gamepad_disconnected.emit(joy_name)
 
 
 ## Ensures host_* and locked-down ui_* actions contain ONLY host inputs
-## (arrows, Enter, Backspace, D-pad, left stick, A/B) — never Space or Escape.
+## (arrows, Enter, Backspace, P, D-pad, left stick, A/B/X/Y) — never Space or Escape.
+## Automatically adapts face buttons when a Nintendo Switch controller is connected.
 func _ensure_host_actions() -> void:
+	var nintendo: bool = uses_nintendo_face_layout()
+	var confirm_joy: JoyButton = JOY_BUTTON_B if nintendo else JOY_BUTTON_A
+	var back_joy: JoyButton = JOY_BUTTON_A if nintendo else JOY_BUTTON_B
+
 	_set_action_events(&"host_up", 0.5, [
 		_make_key_event(KEY_UP),
 		_make_joy_button_event(JOY_BUTTON_DPAD_UP),
@@ -426,11 +542,19 @@ func _ensure_host_actions() -> void:
 	_set_action_events(&"host_confirm", 0.2, [
 		_make_key_event(KEY_ENTER),
 		_make_key_event(KEY_KP_ENTER),
-		_make_joy_button_event(JOY_BUTTON_A),
+		_make_joy_button_event(confirm_joy),
 	])
 	_set_action_events(&"host_back", 0.2, [
 		_make_key_event(KEY_BACKSPACE),
-		_make_joy_button_event(JOY_BUTTON_B),
+		_make_joy_button_event(back_joy),
+	])
+	# Bind BOTH JOY_BUTTON_X (left) and JOY_BUTTON_Y (top) for Practice so X works
+	# seamlessly on Xbox/Steam Deck (X=left) AND Nintendo Switch (X=top), plus KEY_P
+	# on keyboard (never used by any of the 32 player keys).
+	_set_action_events(&"host_practice", 0.2, [
+		_make_key_event(KEY_P),
+		_make_joy_button_event(JOY_BUTTON_X),
+		_make_joy_button_event(JOY_BUTTON_Y),
 	])
 
 	# Lock down Godot built-in UI actions to the exact same host-only inputs.

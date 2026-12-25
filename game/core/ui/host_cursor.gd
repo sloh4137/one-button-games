@@ -48,6 +48,7 @@ signal focus_changed(target: Target)
 signal confirm_pressed(target: Target)
 signal confirm_released(target: Target, moved_while_held: bool)
 signal back_pressed(target: Target)
+signal practice_pressed(target: Target)
 
 var active: bool = true
 
@@ -128,6 +129,13 @@ func _input(event: InputEvent) -> void:
 		_moved_while_confirm_held = false
 		get_viewport().set_input_as_handled()
 		back_pressed.emit(get_current_target())
+		return
+
+	if event.is_action_pressed(&"host_practice", false):
+		_confirm_held = false
+		_moved_while_confirm_held = false
+		get_viewport().set_input_as_handled()
+		practice_pressed.emit(get_current_target())
 		return
 
 
