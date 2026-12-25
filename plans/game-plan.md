@@ -6,93 +6,90 @@ This plan covers the **game** half of the project: the Godot 4.x project under `
 - `plans/controller-plan.md`: the pods → receiver → `bridge.py` → UDP `127.0.0.1:4242` pipeline. M7 there is where it hands off to Godot.
 
 **Goals for this plan:**
-1. A clean way for you to **draw every art asset in Procreate on the iPad**, in a **loose, sketchy style**, and get it into the game with almost no friction.
-2. **Many mini-games** (you'll pick them later), reachable from a **global menu** (free play). Later, a **story mode** plays them in a fixed order. The story itself is designed later, but the code gets the hook now. **Mass Runner is the first game, in two versions.**
+1. A clean way for you to **draw every art asset in Affinity by Canva** (exporting SVGs—plus PNGs where desired—in a **loose, sketchy style**) and get it into the game with almost no friction, including a script that splits a single multi-layer SVG into per-frame files automatically.
+2. **A cohesive 9-stage wuxia cultivation-school lineup** (from `plans/minigames-notes.md`), reachable from a **global menu** (free play) and playable in order via **story mode** (cultivation training → monster threat → boss battle → celebration basketball).
 3. **Keyboard testing that matches the real hardware exactly**, so nothing behaves differently on party day.
-4. **Split-screen layouts that scale from 1 to 32 players** (or as many as there are controller buttons). The first Mass Runner version already uses them (one row per player).
+4. **Split-screen layouts that scale from 1 to 32 players** (or as many as there are controller buttons)—used both in gameplay (per-player rows/grid or per-pod sub-windows) **and in each mini-game's Ready Check** so every player sees their exact screen spot before the round begins.
 5. A **Bluetooth gamepad as the host controller**, separate from the player buttons. It drives menus and can also take part in games. On the keyboard it uses **arrow keys, Enter and Backspace only**, which no player key ever uses.
 6. **No character selection:** players get a random color, players on the same pod share a hat, and the host can rearrange colors and hats on the **join screen** at the start of the party.
 7. **One running scoreboard** shown after every mini-game, with Mario Kart-style points.
-8. **Party day: Saturday, January 17, 2027** (probable). The schedule is in Section 8.
+8. **Clear placeholders first, one big polish milestone at the end:** every mini-game is built and tuned with unmistakable placeholder art inside `game/art/`, draft descriptions, and synthesized beeps; **all final art, mini-game descriptions, and music/real audio land together in one big final milestone at the end**.
+9. **Artistic Director workflow:** you are the Artistic Director for every gameplay, feel, visual, and design decision in each mini-game—open design questions are confirmed with you rather than assumed.
+10. **Party day: Saturday, January 17, 2027** (probable). The schedule is in Section 8.
 
 **Decisions so far:**
 
 | Topic | Decision |
 |---|---|
 | Host controller | Bluetooth gamepad (keyboard: arrows / Enter / Backspace) |
-| Art | Procreate on iPad, loose sketchy style |
+| Art & placeholders | **Affinity by Canva** (SVGs + PNGs, loose sketchy style), saved to Google Drive and downloaded locally. A script (`split_svg_layers.py`) splits a single multi-layer SVG into individual frame SVGs. During development, **all generated placeholder art goes into `game/art/` as unmistakably labeled placeholders** so nothing is missed later |
+| Final polish milestone | **All final art, final mini-game descriptions (`title`, `tagline`, `how_to_play`, story text), and music/real SFX happen in one big milestone at the very end** |
+| Creative direction | **User is the Artistic Director** for all gameplay, camera/visibility, scoring, pacing, and visual decisions in every mini-game |
 | Display | TV, players sitting fairly close |
-| First mini-games | Mass Runner in two versions: **Runner Rows** (one row per player) and **Hurdle Race** (one giant shared track). You'll choose the rest later |
+| Theme & story | **Wuxia training in a cultivation school** — 9-stage story sequence across Runner (complete!), Rhythm, Reaction, Flappy Sword Flying, 4-player Pod Arena Fighter (3 modes), and Pod Basketball |
+| Ready check layout | **Matches the mini-game's actual split-screen / sub-window layout** so where a player confirms "Ready" is the exact spot they occupy when the game starts |
 | Identity | Random color per player, hat per pod (the whole pod changes together), host can rearrange both |
 | Joining | Only players who press their button join. Games that need full pods only include pods where all 4 players joined |
 | Scoring | One running scoreboard after each mini-game. Mario Kart-style: the points pool grows with the player count, and 1st gets a clear bonus over 2nd |
 | Party date | January 17, 2027 (probable) |
-| Audio | Generated notes: each player has a note in the game's scale (default C major), flag for per-player vs. per-pod notes; real sound and music later |
+| Audio | Generated notes during development: each player has a note in the game's scale (default C major), flag for per-player vs. per-pod notes; real sound and music in the final polish milestone |
 
 ---
 
-## 1. Art pipeline: Procreate on the iPad
+## 1. Art pipeline: Affinity by Canva (SVG & PNG)
 
-### Do Procreate files need converting to sprites?
-**Almost not at all.** Godot reads ordinary **PNG files** directly, and an animation in Godot is just a list of PNGs (one per frame). So:
-- **No sprite sheets are needed.** Procreate exports each frame as its own PNG, and Godot uses them as-is.
-- **The only conversion is "export as PNG."** The `.procreate` file stays on your iPad (and in iCloud) as the editable source. The repo only gets the exported PNGs.
-- **Re-exporting a drawing under the same file name updates the game automatically.** No code or scene changes.
-- G1 adds a tiny Godot editor tool (`tools/build_animations.gd`) that turns a folder of frames named like `blob_run_01.png, blob_run_02.png…` into a ready-to-use animation. Adding a frame becomes: export, drop in the folder, click "rebuild."
+### Do Affinity files need converting to sprites?
+**Almost not at all.** Godot reads **SVG** and **PNG** files directly, and an animation in Godot is just a list of individual frame files. So:
+- **No sprite sheets are needed.** Each animation frame is its own `.svg` (or `.png`), and Godot uses them as-is.
+- **SVGs stay razor-sharp at 4K (and any zoom)** because Godot rasterizes vector SVGs cleanly at import time without upscaling blur.
+- **Single-SVG layer splitting (no more exporting frames one by one!):** instead of tediously exporting each SVG frame manually in Affinity, put every frame (or every hat/prop variant) as its own named top-level layer/group inside **one Affinity document**, export **one single SVG** containing all layers, save it to Google Drive, download it onto this computer, and run `game/tools/split_svg_layers.py`. The script splits each top-level layer (`id` / Affinity's `serif:id`) into its own standalone `.svg` file (preserving the `viewBox`, shared `<defs>`, gradients, and optional shared layers like a static base).
+- **Re-exporting under the same file name updates the game automatically.** No code or scene changes.
+- `game/tools/build_animations.gd` turns a folder of frames named like `blob_run_01.svg, blob_run_02.svg…` into a ready-to-use `SpriteFrames` resource. Adding or updating a frame becomes: export one SVG → run `split_svg_layers.py` → click rebuild.
 
-### Procreate settings
-- **Canvas size:** draw at **about 2× the largest size the asset will appear on screen** (see the size table below). Godot scales it down cleanly. Scaling up makes it blurry.
-- **Background:** hide the background layer before export, so the PNG is transparent.
-- **Brush:** pick **one** inking brush (a pencil or dry-ink brush suits the sketchy look) and a fixed size per asset type. Sketchy art looks unified as long as the line weight stays consistent.
-- **Sketchy style tip:** draw lines **thicker than feels natural**. Thin pencil lines disappear when Godot shrinks the art.
+### Affinity settings
+- **Canvas size / artboard:** use the target dimensions in the size table below (e.g. `512×512` for characters, `256×256` for hats, `3840×2160` for full-screen backgrounds). Even for SVGs, matching the template artboard keeps pivots, ground lines, and scale consistent across frames.
+- **Background:** transparent background (hide any template/reference layer before export, or prefix guide layers with `_` so `split_svg_layers.py` skips them automatically).
+- **Brush / stroke:** pick **one** consistent sketchy/ink stroke weight per asset type and draw lines **thicker than feels natural**—thin lines vanish when 32 players shrink onto a split-screen grid.
+- **Layer naming for auto-splitting:** name each top-level frame/asset layer in Affinity after its output filename (e.g., `blob_run_01`, `blob_run_02`, `hat_crown`). Any layer prefixed with `_` (like `_template` or `_guide`) is ignored by `split_svg_layers.py`; any layer prefixed with `+` (if needed) can be merged into every exported frame.
 
 ### The tinting trick (one character drawing → every player color)
 Godot's `modulate` **multiplies** colors: white becomes the player's color, black stays black, gray becomes a darker shade.
 - Draw the character with **dark outlines** and **white or light-gray fills**. In the game, each player's copy is tinted to their color automatically.
-- Anything that should **not** be tinted (eyes, mouth) goes on a **separate layer, exported as its own PNG**. In the game it's a child sprite with no tint.
+- Anything that should **not** be tinted (eyes, mouth) goes on a **separate layer, exported as its own SVG/PNG**. In the game it's a child sprite with no tint.
 - **Hats are separate drawings too**, attached to a "hat point" on the character (see 3e). Each hat is drawn in its own colors and never tinted, so hats stand out from the body color.
 - So a character frame is: `body` (tinted) + `face` (not tinted) + the pod's `hat` (not tinted, shared across all frames).
 
 ### Simple animation
-- **2–4 frames per action at 8–12 fps** is plenty. Suggested set for the shared character:
-
-| Animation | Frames | Notes |
-|---|---|---|
-| `idle` | 2 | Gentle bob or blink |
-| `run` | 4 | Or 2 for a bouncy waddle |
-| `jump` | 1 | |
-| `fall` | 1 | |
-| `win` | 2 | Arms up |
-| `lose` | 1–2 | Dizzy, flattened, etc. |
-
-- **Code adds the life:** squash and stretch on jump/land, wobble, bob, flash on hit, particles, screen shake. With that, 2 hand-drawn frames feel very alive. You draw the poses; tweens do the in-betweens.
-- **"Boiling" lines (optional, very on-style):** sketchy games often draw the idle pose 2–3 times nearly identically and cycle them quickly, so the lines shimmer. It costs little and makes still characters feel alive.
-- **Keep the anchor fixed:** every frame uses the **same canvas size**, with the character's feet on the **same ground line** and centered horizontally. Then frames line up in Godot with no fiddling.
+- **2–4 frames per action at 8–12 fps** is plenty (with richer loops like 8-frame `run` or 16-frame `dance` wherever you enjoy drawing them!). Current shared character animations: `idle`, `run`, `jump`, `peak`, `fall`, `land`, `flail`, `dance`.
+- **Code adds the life:** squash and stretch on jump/land, wobble, bob, flash on hit, particles, screen shake. You draw the poses; tweens do the in-betweens.
+- **"Boiling" lines (optional, very on-style):** sketchy games often draw the idle pose 2–3 times nearly identically and cycle them quickly, so the lines shimmer.
+- **Keep the anchor fixed:** every frame uses the **same artboard/viewBox**, with the character's feet on the **same ground line** and centered horizontally. Then frames line up in Godot with no fiddling.
 - **Hat point:** in every frame, the top of the head should sit near the same spot (the template marks it). Frames where the head moves a lot (e.g. squashing on landing) can be fixed in Godot by nudging the hat per frame.
-- **Procreate workflow:** one Procreate file per character. Turn on **Animation Assist**; each layer (or layer group) is one frame, and onion skinning shows the previous frame. Export with **Share → Share Layers → PNG Files**. Every frame comes out as a full-canvas PNG, which keeps the anchor consistent.
 
-### Getting files from the iPad to the repo
-1. Export PNGs from Procreate and **AirDrop** them to the Mac (or save them to an iCloud Drive folder).
-2. Rename them using the naming rule below, and move them into the right folder under `game/art/` or `game/minigames/<id>/art/`.
-3. Switch back to Godot. It re-imports automatically.
-
-Later, an optional helper script (`tools/import_art.py`) can watch an `art/_inbox/` folder, rename files by pattern, and move them into place. Only build it if the manual step gets tedious.
+### Getting files from Affinity → Google Drive → repo
+1. In **Affinity by Canva**, keep all frames of an animation (or a set of props/hats) as named top-level layers in one file and export **a single SVG** with all layers visible (or export individual PNGs for painterly backgrounds).
+2. Save the exported SVG to **Google Drive** and download it onto this computer.
+3. Run `python3 game/tools/split_svg_layers.py <downloaded.svg> --out game/art/<target_folder>` to burst every layer into its own `.svg` file automatically (skipping `_guide` layers).
+4. Switch back to Godot (and run `build_animations.gd` if character animation frames changed). Godot re-imports automatically.
 
 ### Naming and folders
+**All art assets — including every generated placeholder — live under `game/art/`**, organized by asset type and prefixed by mini-game so everything you need to replace is in one place:
 ```
-game/art/characters/blob/blob_run_01.png        # <character>_<animation>_<frame>.png
-game/art/characters/blob/blob_run_01_face.png
-game/art/hats/hat_tophat.png                    # one PNG per hat (8 hats for 8 pods, + spares)
-game/art/ui/cursor.png
-game/minigames/runner/art/runner_bg_far.png     # art used by only one game lives with that game
+game/art/characters/blob/run_animation/blob_run_01.svg   # <character>_<animation>_<frame>.svg
+game/art/characters/blob/jump_animation/blob_fall_face.svg
+game/art/hats/hat_tophat.svg                             # one SVG per hat (10 hats drawn so far)
+game/art/background/runner_row_bg.png                    # backgrounds & parallax layers (<game>_bg_<layer>.svg/.png)
+game/art/objects/flappy_qi_wall.png                      # obstacles, props, projectiles, rigs, bosses (<game>_<asset>.svg/.png)
+game/art/ui/cutting_logs_title_card.png                  # menu icons, title cards, HUD icons, cursor
+game/art/story/cutscene_01_intro.png                     # (final milestone) story cutscene art
 ```
-- Lowercase, underscores, two-digit frame numbers.
-- **Source files (`.procreate`) stay out of git.** Keep them in iCloud, which is your backup. Only exported PNGs go in the repo. They're small enough that Git LFS isn't needed.
+- Lowercase, underscores, two-digit frame numbers for multi-frame animations.
+- **Affinity source files stay out of git.** Keep them in Google Drive, which is your backup. Only exported SVGs/PNGs go in the repo. They're small enough that Git LFS isn't needed.
 
 ### Sizes (layout units at 1920×1080; "Draw at" is sharp on the 4K TV)
-The game lays things out in 1920×1080 **units**, but the party TV is 4K, so every unit is 2×2 real pixels (see 2a). Drawing at 2× the on-screen size makes art **pixel-perfect at 4K**, and it scales down cleanly on smaller screens.
+The game lays things out in 1920×1080 **units**, but the party TV is 4K, so every unit is 2×2 real pixels (see 2a). Vector SVGs scale cleanly; matching these artboard sizes (and exporting raster PNGs at 2×) makes art **pixel-perfect at 4K** and keeps scales consistent.
 
-| Asset | On-screen size (layout units) | Draw at |
+| Asset | On-screen size (layout units) | Artboard / Draw at |
 |---|---|---|
 | Character (shared-screen games, up to 32 on screen) | 80–140 px tall | 512×512 canvas |
 | Character (join screen, larger) | ~180 px tall | Same 512×512 art |
@@ -104,18 +101,28 @@ The game lays things out in 1920×1080 **units**, but the party TV is 4K, so eve
 | UI pieces (cursor, swatches, frames) | Varies | 2× the on-screen size |
 
 - In Godot, turn on **mipmaps** for art (import setting) and set the default canvas texture filter to **Linear Mipmap**. At 32 players, and on screens smaller than 4K, sprites get drawn smaller than their source, and without mipmaps they shimmer.
-- **Procreate canvas limits:** a 3840×2160 canvas limits how many layers Procreate allows (it depends on the iPad's memory). That's fine for backgrounds; split them into a few parallax layers as separate files if you hit the limit.
 
 ### Templates (built in G1)
-I'll generate a **template PNG per asset type**: canvas size, ground line, center line, hat point, a "safe area" box, and a character silhouette for scale. Import it into Procreate as a locked bottom layer and hide it before exporting.
+Template PNGs/SVGs exist in `game/art/templates/` per asset type: canvas size, ground line, center line, hat point, a "safe area" box, and a character silhouette for scale. Import them into Affinity as a locked `_template` bottom layer (prefixed with `_` so `split_svg_layers.py` ignores it automatically).
 
-### Placeholder-first rule
-Every mini-game is built first with **placeholder art**: colored shapes or your quickest rough sketch. Final art comes later, so the art never blocks a game being playable. Each mini-game folder gets an `ART.md` checklist listing every image it needs and its status (placeholder / sketch / final). With a sketchy style, "sketch" and "final" may well be the same thing.
+### Placeholder-first rule (strict `game/art/` policy)
+Every mini-game is built and playtested first with **unmistakable placeholder art saved directly into `game/art/`**, never silent code-drawn boxes or untextured `ColorRect`s that could be forgotten later:
+1. **Always generate clear placeholder PNGs into `game/art/`** (`game/art/background/`, `game/art/objects/`, `game/art/ui/`, etc.) using the boxed, high-contrast `"PLACEHOLDER"` + asset name/size style established by `game/tools/generate_runner_placeholders.py`.
+2. **Scenes load those placeholder files as real `Texture2D`s**, so replacing a placeholder in the final milestone is overwriting the PNG (or updating to the matching SVG path) under `game/art/`.
+3. **Never overwrite existing art by default:** placeholder generator scripts must skip files that already exist unless `--force` is passed, so your Affinity exports can never be clobbered.
+4. **Track every asset in `ART.md`:** each mini-game folder gets an `ART.md` checklist listing every image path under `game/art/`, its canvas size, and its status (`placeholder` / `sketch` / `final`).
+5. **Draft descriptions are placeholders too:** during development, `info.tres` (`title`, `tagline`, `how_to_play`) uses clear draft text so all final descriptions are polished together in the final milestone (Section 9).
+
+### Artistic Director workflow
+You act as the **Artistic Director** for all gameplay, feel, pacing, visual direction, and design choices in every mini-game:
+- **Before implementing a mini-game**, open design decisions (e.g. camera/visibility for 32 players, scoring vs. elimination rules, aiming controls, pod role assignment, difficulty curve) are surfaced to you for a decision rather than silently assumed.
+- **During playtesting**, you direct tuning, juice, and rule changes before moving on to the next mini-game.
+- **Final art, descriptions, and music wait until the end:** gameplay milestones focus purely on making every game fun and solid with clear placeholders and scale beeps.
 
 ### Fonts and sound
-- **Fonts:** a bold, hand-drawn-looking font with a free license (e.g. from Google Fonts, under the OFL), or hand-letter the title cards in Procreate. That suits the sketchy style.
-- **Sound for now: generated beeps.** `sfx.gd` synthesizes short tones in code (with `AudioStreamGenerator`), so no sound files are needed. **Every player has their own musical note in the current scale**, so 32 players pressing sounds like music rather than noise. See "Player notes" below. Swapping in real sounds later only changes `sfx.gd`.
-- **Music:** none for now. Add it later.
+- **Fonts:** a bold, hand-drawn-looking font with a free license (`SourGummy` under `game/art/fonts/`), or hand-letter the title cards in Affinity. That suits the sketchy style.
+- **Sound during development: generated beeps.** `sfx.gd` synthesizes short tones in code (with `AudioStreamGenerator`), so no sound files are needed while building gameplay. **Every player has their own musical note in the current scale**, so 32 players pressing sounds like music rather than noise. See "Player notes" below.
+- **Music & real SFX:** added together in the **final polish milestone** (G16), swapping/layering into `sfx.gd` and adding per-game/menu/boss music tracks.
 
 ### Player notes (musical beeps)
 Each player's button press plays **their note** in a **scale** (e.g. C major). The scale can change per game, and a flag chooses how notes are handed out, so you can test both ways.
@@ -196,10 +203,14 @@ game/
 │   ├── menu/                # main menu + mini-game picker (host controller only)
 │   └── scoreboard/
 ├── minigames/
-│   └── runner/              # Mass Runner: shared/, runner_rows/, hurdle_race/ (each with info.tres), art/, ART.md
-├── story/                   # (later) story playlist + cutscene/dialogue scenes
-├── art/                     # shared art (characters, hats, UI, templates)
-└── tools/                   # editor/dev helpers (build_animations.gd, etc.)
+│   ├── runner/              # Story #1: Training Montage (runner_rows/) + optional hurdle_race/, shared/, ART.md
+│   ├── rhythm/              # Story #2 (cutting_logs/) & Story #4 (cultivating_qi/), shared/ beat engine, ART.md
+│   ├── reaction/            # Story #3: blocking_arrows/ (reaction cue game), ART.md
+│   ├── flappy_sword/        # Story #5: Flying swords + monster roar + purple Qi walls, ART.md
+│   └── pod_platformer/      # Shared 4-player pod rig (shared/) + Story #6–8 (arena_pvp/, arena_waves/, arena_boss/) + Story #9 (basketball/), ART.md
+├── story/                   # Wuxia cultivation-school playlist + cutscene/dialogue transitions
+├── art/                     # ALL art & unmistakable placeholder PNGs (characters/, hats/, background/, objects/, ui/, story/, templates/)
+├── tools/                   # editor/dev helpers (build_animations.gd, split_svg_layers.py, generate_*_placeholders.py, test_*_checks.py)
 ```
 
 **Godot settings:**
@@ -395,17 +406,17 @@ func bot_think(pid: int, delta: float) -> void                   # optional smar
 ### 4c. The shell (every game gets these for free)
 `minigame_shell.tscn` wraps every game in the same sequence:
 1. **Title card + how-to-play:** big text plus a looping demo (a bot playing).
-2. **Ready check:** every active player taps their button and their character hops. This doubles as "does everyone know which button is theirs?" The host can force-start.
-3. **Countdown:** 3-2-1-GO with beeps.
+2. **Ready check (layout-matched):** `MinigameShell` mounts the mini-game's actual **split-screen / pod sub-window / stage layout** during the Ready Check so every active player confirms "Ready" right inside the **exact cell, row, or lane** where they will play when the countdown finishes. Tapping your button makes your character hop and lights up your slot's "READY!" badge in place; once everyone taps (or the host force-starts), the ready overlay transitions straight into the countdown with zero screen rearrangement.
+3. **Countdown:** 3-2-1-GO with beeps directly over the live game layout.
 4. **The game.**
 5. **Results:** podium for the top 3, everyone's placement, and the points they earned this round.
 6. **Running scoreboard** (4e).
 7. Hand back to `GameManager`.
 
 ### 4d. Playlists: free play now, story later
-- `GameManager` always runs a **`Playlist`**: an ordered list of entries `{minigame_id, options, before_scene, after_scene}`.
+- `GameManager` always runs a **`Playlist`**: an ordered list of entries `{minigame_id, options, before_scene, after_scene, require_clear}`.
 - **Free play:** pick a game from the menu, which creates a 1-entry playlist, then returns to the menu.
-- **Story mode (later):** a hand-made playlist where `before_scene` / `after_scene` are your story cutscenes or dialogue scenes.
+- **Story mode (G14):** a hand-made playlist where `before_scene` / `after_scene` are your story cutscenes or dialogue scenes. Entries can set `require_clear = true` (used by Stage 5 **Flappy Sword Flying**, which blocks forward progress in Story Mode until at least one player reaches the end).
 
 ### 4e. Running scoreboard and points (Mario Kart style)
 **One scoreboard for the whole party**, shown after **every** mini-game, in free play and story mode alike.
@@ -465,10 +476,11 @@ func bot_think(pid: int, delta: float) -> void                   # optional smar
 | 32 | 6×6 | 320×180 |
 
 For both strategies:
-1. One **`SubViewportContainer` → `SubViewport` → lane** per player. Each `SubViewport` gets **its own 2D world**, so each player's physics and objects are fully separate.
-2. Each lane is authored at a **fixed height** in game units (e.g. 270 units for a row, 360 for a grid cell). Its `Camera2D` zooms to fit the real cell height, so lane code never cares how many players there are. In `ROWS`, wider rows simply show more of the course ahead. All rows in one layout are the same size, so it's still fair.
-3. Each cell is framed in the **player's color, with their hat and number** at the left. When a player is eliminated, their cell greys out and shows their placement.
-4. Leftover cells show a live leaderboard or the game's logo.
+1. One **`SubViewportContainer` → `SubViewport` → lane** per player (or **one sub-window per pod** for pod-grouped split games like Cutting Logs, where each joined player in the pod owns their own lane inside that shared pod sub-window). Each `SubViewport` gets **its own 2D world**, so physics and objects stay cleanly isolated.
+2. Each lane/sub-window is authored at a **fixed height** in game units (e.g. 270 units for a row, 360 for a grid cell). Its `Camera2D` zooms to fit the real cell height, so lane code never cares how many players there are. In `ROWS`, wider rows simply show more of the course ahead. All cells in one layout are the same size, so it's still fair.
+3. Each cell is framed in the **player's color (or pod's hat/header)**, with their hat and number clearly marked. When a player is eliminated, their cell/lane greys out and shows their placement.
+4. **In-place Ready Check:** `MinigameShell` overlays each player's Ready Check status right onto their actual `SplitScreen` cell/lane before the countdown, so players find themselves once and stay in that exact spot when play starts.
+5. Leftover cells show a live leaderboard or the game's logo.
 
 Nothing is hard-coded to 32: the layout is computed from however many players joined (including the host player, if any).
 
@@ -482,144 +494,294 @@ An option for games where players need to see each other: all cells share **one*
 
 ---
 
-## 6. Mass Runner (first mini-game, two versions)
-Both versions share the same building blocks in `minigames/runner/shared/`:
-- **`runner_body.gd`:** the one-button jump. **Tap = small jump, hold = higher jump.** Holding keeps pushing upward for up to ~0.3 s, then gravity wins; releasing early cuts the jump short. This is the classic "variable jump height" that feels great with one button.
-- **`course.gd`:** generates the obstacles from a **random seed**, so every player faces exactly the same course.
-- **`runner_bot.gd`:** jumps when an obstacle is near, holds longer for tall ones, and makes occasional human-like mistakes.
+## 6. Mini-game Lineup & Wuxia Story Sequence
 
-Each version is its own entry in the menu (`runner_rows/info.tres`, `hurdle_race/info.tres`). More versions can be added the same way later.
+**Overarching story theme:** wuxia martial-arts training at a cultivation school—starting with fundamentals, escalating when a giant monster attacks during flying-sword practice, rallying every pod to battle enemies and the boss, and finishing with a celebratory basketball match.
 
-### 6a. Runner Rows (build first)
-- **Layout:** `SplitScreen` with the `ROWS` strategy (5a). **Every player has their own row**, max 8 rows per column, more columns as needed. The rows are grouped by pod, so pod-mates (same hat) are next to each other.
-- **Goal:** survive the longest. Last runner standing wins; everyone else is placed in the order they were knocked out.
-- **Obstacles:** low ones (tap), tall ones (hold), and gaps. Every row gets the same course at the same time. Speed and spawn rate ramp up over time. Start with 2 obstacle types and add more once it's fun.
-- **Getting hit:** the runner tumbles with a squash, a beep and a particle puff; their row greys out and shows their placement.
-- **Round end:** when one runner is left, or at a time limit (survivors tie for 1st).
-- **Full pods:** not needed. Anyone who joined can play.
+### Story Mode Sequence (9 stages)
+Every stage is also individually playable from Free Play via `MinigameRegistry`.
 
-### 6b. Hurdle Race (one giant shared track)
-*Confirmed: a race with stumbles, one staggered lane per pod.*
-- **Layout:** one big shared screen showing a running track from the side at a slight angle. **Each pod gets its own lane**, up to 8 lanes stacked down the screen, and **each lane is shifted a bit to the right of the one above** (a staggered start, like a real running track), so all 32 runners are visible. Pod-mates run in the same lane, slightly spaced out.
-- **Goal:** a race to the finish line. Placement is by finish order (or by distance covered if the time limit runs out).
-- **Hurdles:** they stand across every lane at the same distance along the track. Because the lanes are staggered, the pods reach each hurdle one after another, in a ripple down the screen. Some hurdles are taller and need a hold.
-- **Clipping a hurdle:** the hurdle falls over, and the runner stumbles and loses about a second. Nobody is eliminated, so everyone stays in the race until the end.
-- **Camera:** follows the leading pack. Runners who fall far behind are pinned to the left edge with a "−12 m" tag, so nobody disappears from view.
-- **Full pods:** not needed (a lane with 2 players just has 2 runners). It could become a pod relay variant later, which would use `needs_full_pods`.
+| Stage | Mini-game | Mode | Core Mechanic |
+|---|---|---|---|
+| **1** | **Runner: Training Montage** (`runner_rows`) *(Complete — G7)* | Individual | Tap = low jump, hold = high jump over obstacles (bushes/trees & wuxia parallax art in G16) |
+| **2** | **Rhythm: Cutting Logs** | Individual *(shared pod sub-window)* | One sub-window per pod (same seed for all pods); each player owns a lane, slices logs on synced/staggered beat patterns, avoids bombs (−1 pt), and scores individually |
+| **3** | **Reaction: Blocking Arrows** | Individual | Wait for visual + audio cue ("GO!" / incoming arrow), press fast to block; don't jump the gun |
+| **4** | **Rhythm: Cultivating Qi** | Individual | Giant shared screen with everyone sitting on individual mats overlooking a stage; tap when converging circles reach center; Qi swirls + `"PERFECT"`/`"GOOD"`/`"BAD"`/`"MISS"` + grimace on miss |
+| **5** | **Flappy Sword Flying** | Individual | Jetpack hold-to-rise physics, elimination style; midway a giant monster roars and corrupts walls with purple Qi; blocks Story Mode progress until at least one player reaches the end |
+| **6** | **Arena Fighter: Training PvP** | Pods (4/pod) | Fixed-role 4-player pod rig (Left / Right / Jump / Shoot) with auto-aim direction; pods battle each other with charged flying swords |
+| **7** | **Arena Fighter: Platform Waves** | Pods (4/pod) | Same pod rig; all pods fight waves of enemies across multiple platforms |
+| **8** | **Arena Fighter: Boss Fight** | Pods (4/pod) | Same pod rig; all pods team up against the giant monster (with pod-to-pod collision) |
+| **9** | **Post-Celebration Basketball** | Pods (4/pod) | Same pod rig; shoot basketballs with a parabolic trajectory arc preview against other pods |
 
-### 6c. Art list (`minigames/runner/ART.md`)
-- Shared character (`idle`, `run`, `jump`, `fall`, `lose`), pod hats
-- **Runner Rows:** 2 obstacle types (later 3–4), ground strip, simple row background
-- **Hurdle Race:** hurdle (standing + knocked over), track lanes with lane lines, finish line, crowd or background, start line
-- Title card + menu icon for each version
+*(Optional extra outside the 9-stage story: **Hurdle Race** from the original runner spec—deferred/optional so we start directly on Rhythm in G8.)*
 
-### 6d. Sounds
-- **Jump:** the player's note. In `PER_PLAYER` mode a big wave of jumps plays a run of notes up and down the scale; in `PER_POD` mode each pod jumps in octaves.
-- **Hold for a high jump:** sustains the note (`note_on` / `note_off`).
-- **Hit or stumble:** low root with a downward slide.
-- **Other:** countdown, "last 3 left" or "final stretch" fanfare, winner jingle, all in the game's scale. Try a different scale for each version (e.g. C major for Runner Rows, G mixolydian for Hurdle Race).
+> [!NOTE]
+> For every game below, open gameplay questions are flagged as **Artistic Director calls** to be confirmed with you before coding that milestone. All generated placeholder textures live under `game/art/` (`background/`, `objects/`, `ui/`) and are listed in each folder's `ART.md`.
+
+---
+
+### 6a. Runner: Training Montage (`minigames/runner/`) — Story #1 *(Individual — Complete in G7)*
+Built on the shared runner core (`runner_body.gd`, `course.gd`, `runner_bot.gd`): **tap = small jump, hold = higher jump**, deterministic seeded course so every player faces the exact same obstacles.
+
+- **Runner Rows (G7 — Complete ✅):**
+  - **Layout:** `SplitScreen` with `ROWS` strategy (max 8 rows per column, pod-mates grouped together). Ready Check matches the exact `ROWS` layout once upgraded in G8.
+  - **Goal:** last runner standing wins (or survive to time limit; survivors tie for 1st).
+  - **Full pods:** not needed.
+  - **Final art direction (G16):** bushes (low) and trees (high) over a wuxia training-montage parallax backdrop (distant mountains, forests, floating sky islands, clouds), replacing the G7 placeholder PNGs in `game/art/`.
+- **Hurdle Race (optional/deferred variant):**
+  - One giant shared track with up to 8 staggered lanes (one per pod), stumbles instead of elimination, camera tracking the lead pack with left-edge distance tags for stragglers. Only build if there is spare time after the 9 story games.
+- **Sounds:** player note on jump (sustained while holding), downward pitch slide on hit, countdown and fanfare in scale.
+
+---
+
+### 6b. Rhythm Games (`minigames/rhythm/`) — Story #2 & #4 *(Next up — G8, all core design calls locked in)*
+Both rhythm games share a common beat clock, note chart format, hit-window grading (`PERFECT` / `GOOD` / `BAD` / `MISS`), visual beat cues, and scale-aware audio feedback in `minigames/rhythm/shared/`.
+
+#### Cutting Logs — Story #2 *(Individual scoring, shared pod sub-windows)*
+- **Concept:** slice incoming wood logs with a sword on the beat while avoiding **bombs** mixed into the stream.
+- **Layout (decided):** `SplitScreen` with **one sub-window per pod** (e.g. `GRID` of up to 8 pod sub-windows). Inside each pod's sub-window, **each joined player in that pod owns their own individual lane** (up to 4 lanes per pod sub-window) to keep visuals clean and easy to follow at up to 32 players.
+- **Scoring & bomb rule (decided):** **score-based** over the round with **individual points** per player (not elimination). Slicing logs on the beat earns points; **hitting a bomb deducts 1 point**. Sharing the pod sub-window is purely for cleaner layout, not forced team scoring.
+- **Pattern choreography & seed (decided):** all pod sub-viewports share the **exact same random seed**, so every pod gets the same fair sequence of patterns. Log/bomb streams mix synchronized and staggered beat patterns across the 4 lanes:
+  - **All together** (all 4 lanes simultaneously)
+  - **Left-to-right cascade:** `1 2 3 4`
+  - **Right-to-left cascade:** `4 3 2 1`
+  - **Pairs:** `1 1 2 2` and `2 2 1 1`
+  - **Alternating:** `1 2 1 2` and `2 1 2 1`
+- **Full pods:** **not needed** (`needs_full_pods = false`); a pod with 1–4 joined players simply shows those players' lanes inside its sub-window.
+- **Ready check:** uses the exact same pod-sub-window + per-player-lane layout so every player confirms "Ready" in their exact lane before the first beat drops.
+- **Placeholder art (`game/art/`):** chopping block/lane strip, intact wood log, sliced log halves, bomb, bomb explosion flash, sword slash arc, beat hit-zone indicator, background, title card & icon.
+
+#### Cultivating Qi — Story #4 *(Individual)*
+- **Concept & layout (decided):** **one giant shared screen** where every active player is drawn **sitting** on their own **individual meditation mat**, all overlooking a central **stage**.
+- **Rhythm mechanic (decided):** **converging circles** move inward toward each player, and they **tap** their button right as the incoming circle reaches the target circle in the middle of the player (**tap-only** for now, no hold notes).
+- **Visual feedback (decided):**
+  - **Good / Perfect timing:** little **Qi swirls** appear around the player.
+  - **Miss / bad press:** the character **grimaces**.
+  - **Floating judgment labels:** small **`"PERFECT"`**, **`"GOOD"`**, **`"BAD"`**, or **`"MISS"`** words pop up right above each player's head.
+- **Scoring (decided):** **score-based** over the round (ranked by cumulative timing score).
+- **Ready check:** players confirm "Ready" right on their own meditation mat on the shared screen before the countdown starts.
+- **Placeholder art (`game/art/`):** sitting character pose + grimace face overlay (or sprite frames), individual meditation mat, central stage + dojo/courtyard background, converging rhythm circle & center target ring, Qi swirl sprites, title card & icon.
+
+---
+
+### 6c. Reaction: Blocking Arrows (`minigames/reaction/`) — Story #3 *(Individual)*
+- **Concept:** a martial-arts instructor / archer on screen winds up and shouts **"GO!"** (both a bold visual cue and a distinct audio cue); players press their button as fast as possible after the cue to block the incoming arrow (or catch a mosquito/flying target, if you want a comedic variant).
+- **Core loop:** multiple quick rounds (e.g. 5–7 rounds with randomized wait delays and optional fake-outs). Pressing *before* the cue counts as a false start / early flinch.
+- **Layout:** single shared screen showing all active players lined up in the training yard, reacting simultaneously with individual reaction times (in ms) and block/hit animations.
+- **Placeholder art (`game/art/`):** instructor/cue character (ready / fake-out / shout-GO poses), incoming arrow + blocked/deflected arrow (or mosquito/target), "GO!" banner, training yard background, title card & icon.
+- **Artistic Director calls (before building):**
+  - Scoring format: cumulative points across N rounds (fastest each round gets the most), best average reaction time, or knockout (slowest X eliminated each round)?
+  - Include fake-out cues ("Wait…!" / cough / decoy) in later rounds, or pure clean cues only?
+  - False-start penalty: locked out of that round (0 points / hit by arrow) or a time penalty?
+  - Confirm theme: blocking arrows (matches Story #3), or also keep mosquito-catching as a variant/round?
+
+---
+
+### 6d. Flappy Sword Flying (`minigames/flappy_sword/`) — Story #5 *(Individual)*
+- **Concept:** wuxia flying-sword obstacle gauntlet—every player rides a **flying sword** through gaps in vertical walls.
+- **Physics & elimination (decided):** **jetpack hold style** (hold button to thrust/rise upward, release to descend) and **elimination style** (hitting a wall eliminates you; ranked by survival distance / reaching the finish).
+- **Story Mode gate (decided):** in Story Mode, Stage 5 **blocks forward progress until at least one player makes it to the end** (if everyone is eliminated before the finish, Story Mode prompts a retry of Stage 5 instead of advancing to Stage 6).
+- **Two-act escalation (introduces the Big Bad):**
+  1. **Act 1 (Normal training flight):** players weave through ordinary walls (wood/stone/grass walls—grass detail if time permits).
+  2. **Mid-round Boss Entrance:** a **giant monster** bursts onto screen and **roars** (screen shake, roar audio cue, brief safe breathing window so the spectacle doesn't unfairly kill players).
+  3. **Act 2 (Corrupted Qi gauntlet):** swirling **purple Qi** flows from the monster off-screen and visibly forms the incoming walls, raising the intensity for the second half of the round.
+- **Placeholder art (`game/art/`):** flying sword (under character), normal wall (top/bottom), purple Qi corrupted wall (top/bottom), flowing purple Qi trail/stream, giant monster (idle + roaring), sky/cloud background layers, title card & icon.
+- **Artistic Director calls (before G10):**
+  - **How all 1–32 players stay visible** (still open from `minigames-notes.md`):
+    - Option A: **One shared screen** (all players fly through the same walls together; great for spectacle and the monster roar, with slight X-staggering or semi-transparent teammates/hats so players don't obscure each other).
+    - Option B: **`SplitScreen` `ROWS` or `GRID`** (same proven clarity as Runner Rows, with the giant monster roaring across the screen / over the lanes).
+    - Option C: **Shared per-pod sub-windows** (up to 8 sub-windows, 4 pod-mates per sub-window—middle ground between visibility and crowding).
+
+---
+
+### 6e. 4-Player Pod Platformer Suite (`minigames/pod_platformer/`) — Story #6, #7, #8 & #9 *(Pods)*
+All four closing story stages share one reusable **4-player cooperative pod rig** (`minigames/pod_platformer/shared/`):
+- **Fixed roles per pod (decided — 4 players = 1 shared fighter/vehicle):**
+  - **Player 1:** Move Left (hold)
+  - **Player 2:** Move Right (hold)
+  - **Player 3:** Jump (tap/hold)
+  - **Player 4:** Shoot / Aim (hold to sweep an **aiming ray** up and down and charge; release to fire)
+- **Aiming direction (decided):** **auto-aim direction**—the shooter automatically faces/aims toward the desired target direction (no double-tap-to-flip needed); holding the button sweeps the vertical angle and charges, releasing fires.
+- **Visual rig:** all 4 characters are visible together—the bottom three players ride in a single **car-like rig** (showing who is pushing Left, Right, and Jump!) while the 4th character rides **on top**, surrounded by floating swords (Arena Fighter) or holding a basketball (Basketball).
+- **Full pods:** `needs_full_pods = true` (uses the existing join-screen full-pod tracking; non-full pods sit out or — Artistic Director call — optionally receive bot fill-ins in Story Mode).
+
+#### Shared Arena Fighter Core & 3 Story Variants
+- **Floating swords aiming:** when the shooter holds their button, floating swords charge around them and an aiming ray sweeps up and down (auto-oriented toward the target direction); releasing fires a sword along the ray.
+- **Stage 6 — Arena Fighter: Training PvP:** pods battle each other across a platform arena.
+- **Stage 7 — Arena Fighter: Platform Waves (Co-op):** all pods fight waves of enemies spread across multiple platforms.
+- **Stage 8 — Arena Fighter: Boss Fight:** all pods team up on the same arena to take down the giant monster (introduced in Stage 5); pods can **collide with each other**, creating chaotic teamwork.
+- **Placeholder art (`game/art/`):** 3-seat pod car/rig (plus wheels/thrusters), floating sword + fired sword projectile, aiming ray/reticle, arena platforms & ground, normal enemies (1–2 types), giant boss (idle, attack telegraphs, hit, defeated), arena & boss backgrounds, HP bars, title cards & icons.
+
+#### Stage 9 — Post-Celebration Basketball *(Pods)*
+- **Concept:** after defeating the big bad, pods celebrate with a competitive basketball game using the exact same 4-player pod rig!
+- **Ball aiming & physics:** instead of floating swords and a straight ray, holding the shoot button displays a live **parabolic arc** (auto-oriented toward the target hoop) representing the basketball's trajectory, releasing launches the ball toward the hoops.
+- **Placeholder art (`game/art/`):** basketball, hoop/backboard + net, court platforms & background, score clock/indicator, title card & icon.
+
+- **Artistic Director calls (before G11–G13):**
+  - **Partial pods:** strictly `needs_full_pods = true` (per existing rule), or allow optional bot fill-in for missing seat(s) in Story Mode so nobody sits out the finale?
+  - **Scoring per variant:**
+    - **PvP (#6):** KOs / stock lives / damage dealt?
+    - **Waves (#7) & Boss (#8):** pure co-op victory (shared points) or individual pod MVP/damage ranking on the Mario Kart scoreboard?
+    - **Basketball (#9):** 2-team hoops (pods split into Left vs. Right sides) or free-for-all multi-hoop / central-hoop shootout (each pod scores for itself)?
 
 ---
 
 ## 7. Milestones
-Each milestone is one small change you can test before moving on, in the same style as the controller plan. Placeholder art throughout; the art pass runs in parallel (Section 9).
+Each milestone is one small, testable vertical slice. **All gameplay milestones (G0–G15) use unmistakable placeholder art in `game/art/`, draft `info.tres` descriptions, and synthesized scale beeps.** All final art, descriptions, and music land together in **G16 (Final Polish Milestone)**.
 
-### G0: Godot project skeleton
+### G0: Godot project skeleton — ✅ Complete
 - Create `game/project.godot` with the folders from Section 2, display settings, texture filter, autoload stubs, and the `.gitignore` entry for `.godot/`.
 - **Done when:** the project opens on the Mac and shows a blank 1920×1080 screen, fullscreen-capable.
 
-### G1: Art templates + first sketch import
-- Generate the Procreate templates (Section 1) and the `build_animations.gd` tool.
-- In Procreate, draw **one** rough character (body + 2-frame idle) and **one** hat, and import them as `character.tscn`, tinted in 4 colors with the hat on top.
-- **Done when:** your sketch is on screen in 4 colors wearing the hat, and **re-exporting it from Procreate under the same name updates the game**. This proves the art workflow on day 1.
+### G1: Art templates + first sketch import — ✅ Complete
+- Generate the templates (Section 1) and the `build_animations.gd` tool.
+- Draw **one** rough character (body + idle) and **one** hat, and import them as `character.tscn`, tinted in 4 colors with the hat on top.
+- **Done when:** your sketch is on screen in 4 colors wearing the hat, and **re-exporting it under the same name updates the game**. This proves the art workflow on day 1.
 
-### G2: Input layer (`ButtonHub` + host actions)
+### G2: Input layer (`ButtonHub` + host actions) — ✅ Complete
 - Keyboard player keys (3c), UDP source (controller-plan M7), host actions + locked-down `ui_*` actions (3b), per-source held state, generated notes in `sfx.gd` with the scale presets.
 - **Button tester** scene: 32 tiles + a host panel showing arrows/Enter/Backspace and the gamepad lighting up separately. Each tile plays its note when pressed.
 - **Done when:** player keys light only tiles, host keys light only the host panel, the Bluetooth gamepad drives the host panel, and `bridge.py --fake 8` lights tiles at the same time. An automated check confirms the pitch math (A4 = 440 Hz, C4 ≈ 261.6 Hz, and correct notes for every scale preset).
 
-### G3: Players, identity, bots
+### G3: Players, identity, bots — ✅ Complete
 - `Players` with join-on-press only, random colors and pod hats following the rules in 3e, note positions for both `note_mode` settings, full-pod tracking, bot mode, debug overlay (F3).
 - **Done when:** with 32 bots, no two pod-mates ever share a color and no two pods share a hat, across 100 random rolls (a small automated check), and slots that never press are never added. Toggling F5 switches between `PER_PLAYER` and `PER_POD`, and the overlay shows the expected note names for each.
 
-### G4: Join screen
+### G4: Join screen — ✅ Complete
 - Joining by button press, the pod-grouped layout, the full-pod indicator, the host cursor, pick-up-and-drop for colors and hats in all four directions, swaps, and Start party (3f).
 - **Done when:** using only the keyboard (and then only the gamepad), you can join 8 players across 3 pods (one full, two partial), see which pods are full, recolor a player, swap two pod-mates' colors, swap two pods' hats, and start the party.
 
-### G5: Flow: menu → shell → results → scoreboard
+### G5: Flow: menu → shell → results → scoreboard — ✅ Complete
 - Main menu (host only), mini-game picker from the registry (greying out games that need more full pods), `minigame_shell` (title, ready check, countdown, results), running scoreboard with the 4e formula, pause menu on `host_back`, save/continue to `user://`.
 - **Done when:** with a dummy "press to win" game, a full loop works: join → menu → game → results → scoreboard → menu, twice in a row. Automated checks confirm the points table in 4e, including ties and teams. Force-quitting and choosing Continue restores players, hats, colors and scores.
 
-### G6: Split-screen framework
+### G6: Split-screen framework — ✅ Complete
 - `SplitScreen` with the `ROWS` and `GRID` strategies and a dummy lane (a bouncing character).
 - **Done when:** both strategies lay out correctly at 1, 2, 4, 8, 9, 16, 20 and 32 players, each cell framed with the right color, hat and number. Lanes look sharp in a 4K screenshot (2a), and 32 cells run smoothly on the Mac **and on the party PC at 4K**.
 
-### G7: Runner Rows
-- Section 6a, with placeholder shapes first, plus the shared runner pieces (`runner_body`, `course`, `runner_bot`).
+### G7: Runner Rows (Story #1 — Training Montage) — ✅ Complete
+- Section 6a, with unmistakable placeholder PNGs in `game/art/`, plus the shared runner pieces (`runner_body`, `course`, `runner_bot`). Covers Story #1 (Training Montage); final wuxia bushes/trees & parallax art swap happens in G16.
 - **Done when:** 32 bots + 4 keyboard players play a full round; placements and scoreboard points are correct; it runs smoothly in an exported Windows build on the party PC.
 
-### G8: Hurdle Race
-- Section 6b, reusing the shared runner pieces.
-- **Done when:** 5 pods and 8 pods (bots + keyboard) race to the finish with correct placements; stragglers stay visible.
+---
 
-### G9: Mass Runner art + juice
-- Swap in your character, hats, obstacles, hurdles and backgrounds for both versions. Add squash and stretch, particles, screen shake and beeps.
-- **Done when:** both versions are fun to watch on the TV from the couch.
+### Upcoming milestones (starting with Rhythm!)
 
-### G10: Host as a player
-- The host virtual slot (3b) in both runner versions and the scoreboard.
-- **Done when:** the host can play a round with Enter / A and appears on the scoreboard.
+### G8: Rhythm games — Cutting Logs (Story #2) & Cultivating Qi (Story #4) + Ready-Check Layout Match & SVG Splitter
+- **Quick cross-cutting upgrades first:**
+  - Build `game/tools/split_svg_layers.py` so a single multi-layer SVG exported from Affinity by Canva can be programmatically split into individual frame SVGs under `game/art/`.
+  - Upgrade `MinigameShell` Ready Check (Section 4c) so split-screen and shared-stage games (Runner Rows, Cutting Logs, Cultivating Qi, etc.) show each player's Ready Check **inside their exact gameplay cell / row / pod-lane / mat**—where you confirm ready is where you play.
+  - Add pod-sub-window support to `SplitScreen` (one sub-window per pod, with each joined pod-mate owning a lane inside it).
+- **Rhythm games (all core Artistic Director rules locked in):**
+  - Build `minigames/rhythm/shared/` (beat clock, seeded pattern/chart generator, `PERFECT` / `GOOD` / `BAD` / `MISS` timing windows, scale-locked beat ticks).
+  - Build **Cutting Logs** (Story #2): one sub-window per pod sharing the same random seed; each joined player owns a lane, slices logs on synced/staggered patterns (`all together`, `1 2 3 4`, `4 3 2 1`, `1 1 2 2`, `2 2 1 1`, `1 2 1 2`, `2 1 2 1`), loses 1 point on bombs, and scores individually.
+  - Build **Cultivating Qi** (Story #4): one giant shared screen with every player sitting on an individual meditation mat overlooking a stage; tap-only converging circles toward each player's center circle; Qi swirls on good timing, grimace on miss, floating `"PERFECT"`/`"GOOD"`/`"BAD"`/`"MISS"` labels over heads, score-based.
+  - Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/rhythm/ART.md`.
+- **Done when:** `split_svg_layers.py` splits a multi-layer Affinity SVG cleanly; Runner Rows, Cutting Logs, and Cultivating Qi all show layout-matched Ready Checks; both rhythm games play cleanly from start to scoreboard with keyboard + bots at 4, 16, and 32 players, with accurate beat grading and zero untextured placeholder rectangles.
 
-### G11+: Your mini-games, one per milestone
-- Each new game: `info.tres`, scene, bot, `ART.md`. No framework changes expected.
+### G9: Reaction — Blocking Arrows (Story #3)
+- Confirm Artistic Director calls on round count, fake-outs, false-start penalty, and scoring.
+- Build **Blocking Arrows** on a shared training-yard screen (with layout-matched Ready Check at players' yard spots): instructor wind-up, visual + audio "GO!" cue, millisecond reaction timing, false-start handling, multi-round placements.
+- Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/reaction/ART.md`.
+- **Done when:** 1–32 players (keyboard + bots) complete a full multi-round set, false starts are caught cleanly, and tie-breaking/scoreboard points work.
 
-### Later: story mode, real sound, music
-- The story playlist, cutscene/dialogue scenes, intro/ending. Plugs into the playlist system with no rework.
-- Replace or layer the generated notes in `sfx.gd` with real sounds (e.g. a sampled instrument, still playing each player's note); add music in the game's key.
+### G10: Flappy Sword Flying (Story #5)
+- Confirm Artistic Director call on 32-player visibility layout (physics = jetpack hold, mode = elimination, Story Mode gate = require at least one finisher).
+- Build **Flappy Sword Flying**: jetpack hold-to-rise flying-sword control, elimination on wall hit, Act 1 normal walls, mid-round **giant monster entrance & roar** with safe transition, Act 2 flowing purple Qi forming corrupted walls, finish-line clear flag (for Story Mode gating), and layout-matched Ready Check.
+- Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/flappy_sword/ART.md`.
+- **Done when:** a full round transitions cleanly from normal walls → monster roar → purple Qi walls with jetpack physics, reports whether at least one player reached the end, and stays clearly readable at 8, 20, and 32 players.
+
+### G11: 4-Player Pod Platformer Rig + Arena Fighter PvP (Story #6)
+- Confirm Artistic Director calls on partial-pod behavior and PvP scoring (fixed roles + auto-aim direction locked in).
+- Build the reusable `minigames/pod_platformer/shared/` rig: fixed roles per pod (1=Left, 2=Right, 3=Jump, 4=Shoot) with 3 players in the car-like base + 4th player riding on top (auto-aim direction; hold to sweep aiming ray & charge floating swords, release to fire), plus pod-aware bots and layout-matched Ready Check showing each player's fixed role on their pod rig.
+- Build **Arena Fighter: Training PvP** (pods battling each other across platforms).
+- Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/pod_platformer/ART.md`.
+- **Done when:** 2–8 full pods (keyboard + bots) move, jump, sweep-aim, fire floating swords, and finish a PvP match with correct pod placements and scoreboard points.
+
+### G12: Arena Fighter — Platform Waves (Story #7) & Boss Fight (Story #8)
+- Confirm Artistic Director calls on enemy archetypes, boss attack phases, pod-to-pod collision feel, and co-op vs. MVP scoring.
+- Build **Arena Fighter: Platform Waves** (multi-platform enemy waves) and **Arena Fighter: Boss Fight** (giant monster boss + pod-to-pod collisions) on top of the G11 pod rig.
+- Generate unmistakable placeholder PNGs in `game/art/` (enemies, boss states, telegraphs, backgrounds) and update `minigames/pod_platformer/ART.md`.
+- **Done when:** both co-op variants run smoothly at 2–8 full pods, boss phases and pod collisions feel punchy and readable, and victory/defeat resolves cleanly to the scoreboard.
+
+### G13: Post-Celebration Basketball (Story #9)
+- Confirm Artistic Director calls on team vs. FFA hoop setup, match length/score target, and ball-steal/rebound rules.
+- Build **Basketball** on the G11 pod rig: swap floating swords for a basketball with a live **parabolic trajectory arc preview** (auto-oriented toward the target hoop) while charging, hoop physics, and score tracking.
+- Generate unmistakable placeholder PNGs in `game/art/` (ball, hoop, court, UI) and update `minigames/pod_platformer/ART.md`.
+- **Done when:** pods dribble/jump/aim with a clear trajectory arc, sink shots, and complete a full celebratory match to the scoreboard.
+
+### G14: Host as a player + Story Mode playlist
+- Wire the host virtual slot (`HOST_SLOT = 32`, button = `host_confirm`) into eligible individual games and the scoreboard.
+- Build the **Wuxia Story Mode** `Playlist` (`story/wuxia_story.tres`) chaining Stages 1–9 in order, supporting `require_clear` retry gating on Stage 5 (**Flappy Sword Flying** blocks forward progress until at least one player reaches the end), plus lightweight placeholder cutscene/title-interstitial scenes between stages (with placeholder art in `game/art/story/` and draft placeholder text).
+- **Done when:** the host can play eligible games and appear on the scoreboard, Stage 5 retries in Story Mode if everyone wipes before the finish and advances once at least one player finishes, and a complete Stage 1 → Stage 9 Story Mode run plays end-to-end (including crash/resume via Continue).
+
+### G15: Full-game playtest, tuning & party-PC soak
+- Playtest all 9 story games + Free Play menu + Story Mode end-to-end with friends, bots, and real pods on the party PC at 4K.
+- Apply Artistic Director gameplay/balance/feel tweaks and freeze mechanics before the final polish pass.
+- *(Optional, only if ahead of schedule: Hurdle Race extra runner variant.)*
+- **Done when:** every mini-game feels fun, readable from the couch, and stable at 32 players on the exported Windows build.
+
+### G16 (FINAL BIG MILESTONE): Final Art, Mini-game Descriptions & Music
+One consolidated creative-polish milestone at the very end once all gameplay is locked:
+1. **Final Art Pass (Affinity by Canva → `split_svg_layers.py` → `game/art/`):** walk every `ART.md` checklist and replace every `"PLACEHOLDER"` file in `game/art/` (Runner bushes/trees & wuxia parallax layers: mountains, forests, floating islands, clouds; logs/bombs/swords; Qi/dance effects; instructor & arrows; flying swords, giant monster & purple Qi walls; pod rigs, enemies, boss states; basketball/hoops/court; title cards, menu icons, join/scoreboard UI, story cutscene art). Zero `"PLACEHOLDER"` textures remain.
+2. **Final Mini-game Descriptions & Story Text:** finalize every `info.tres` (`title`, `tagline`, `how_to_play`) across all mini-games, plus all Story Mode cutscene/dialogue lines and celebratory ending text.
+3. **Music & Real Audio:** add background music tracks (menu, training, rhythm songs, flying-sword + boss-roar shift, arena battles, boss fight, celebration basketball, scoreboard) and layer/replace generated tones in `sfx.gd` with final sound effects while preserving per-player musical identity where desired.
+- **Done when:** every `ART.md` shows `final`, every `info.tres` has final copy, music and SFX play cleanly on the TV, and a full party rehearsal on the party PC passes with zero placeholders left on screen.
 
 ---
 
 ## 8. Schedule (party on Saturday, January 17, 2027)
-About 5½ weeks from today (Wednesday, December 9). The controller milestones from `controller-plan.md` run alongside.
+Updated as of **Dec 24** with G0–G7 (including Story #1 Runner Training Montage) complete and the 9-stage wuxia lineup locked in. All gameplay is built with clear placeholders first, leaving a dedicated window at the end for **G16 (Final Art, Descriptions & Music)** before the party.
 
-| Week | Game | Art | Controller |
-|---|---|---|---|
-| **1:** Dec 9–15 | G0–G3 | Get Procreate; style test (G1) | M0–M4 |
-| **2:** Dec 16–22 | G4 join screen, G5 flow + scoreboard | Character set + hats | M5–M8 (go/no-go spike) |
-| **3:** Dec 23–29 (holidays, lighter) | G6 split screen, G7 Runner Rows | Runner Rows art | M9 (all pods) |
-| **4:** Dec 30–Jan 5 | G8 Hurdle Race, G9 juice, G10 host player | Hurdle Race art, join screen + UI | Build final pods |
-| **5:** Jan 6–11 | G11+: your other mini-games; story mode basics | Art for new games | M10 hardening |
-| Jan 12–14 | Playtest with friends; **feature freeze Wed Jan 14** | Last art swaps | Full 32-button test |
-| Jan 15–16 | Bug fixes only; full rehearsal on the party PC | — | Party kit packed |
-| **Jan 17** | 🎉 Party | | |
+| Dates | Game & Story Milestones | Controller |
+|---|---|---|
+| **Dec 9–24** *(done)* | G0–G7 ✅ (skeleton, art pipeline, input, players, join screen, flow/scoreboard, split screen, Runner Rows / Story #1) | M0–M8 |
+| **Dec 25–28** | G8 (SVG splitter + layout-matched Ready Check + Rhythm: Cutting Logs & Cultivating Qi) | M9 (all pods) |
+| **Dec 29–Jan 1** | G9 (Reaction: Blocking Arrows), G10 (Flappy Sword Flying) | Build final pods |
+| **Jan 2–6** | G11 (Pod Rig + Arena PvP), G12 (Arena Waves & Boss Fight), G13 (Basketball) | Build final pods |
+| **Jan 7–9** | G14 (Host player + Story Mode playlist), G15 (Playtest, balance & **mechanics freeze**) | M10 hardening |
+| **Jan 10–14** | **G16 (FINAL BIG MILESTONE):** all final Affinity art swaps, final mini-game descriptions & story copy, music & real SFX | Full 32-button test |
+| **Jan 15–16** | Bug fixes only; full 4K rehearsal on the party PC | Party kit packed |
+| **Jan 17** | 🎉 Party | |
 
 > [!IMPORTANT]
-> Your other mini-games get roughly one week. Once the framework is done, a simple game takes about 1–2 days. **Decide the mini-game list by about Dec 28**, so their art can be drawn during week 4.
+> Because all placeholder art is generated cleanly into `game/art/` with exact filenames and dimensions (and `split_svg_layers.py` automates Affinity SVG frame exports), mechanics can be locked by **Jan 9**, giving you a clean, uninterrupted **Jan 10–14** window for the big **G16** art, descriptions, and music milestone without any code churn.
 
 ---
 
-## 9. Art pass (runs in parallel with G2 onward)
-1. **Style test (with G1):** one character, one hat, one background, in your sketchy style. **Check them on the actual TV** from where people will sit before drawing anything else.
-2. **Shared character:** the full animation set from Section 1.
-3. **Hats:** 8 + a few spares. Make them very different in **shape**, not just color, so they read even when small.
-4. **Join screen + UI:** cursor, color swatches, pod frames, full-pod check mark, scoreboard background, a hand-lettered title.
-5. **Mass Runner:** the list in 6c.
-6. **Each later mini-game:** its own `ART.md`.
+## 9. Final Polish Pass (G16 — Art, Descriptions & Music)
+Instead of interrupting gameplay development with piecemeal art passes, everything lives under clear placeholders until **G16**:
+
+1. **Master placeholder audit (`game/art/`):** verify every `ART.md` across `runner/`, `rhythm/`, `reaction/`, `flappy_sword/`, `pod_platformer/`, `story/`, and `ui/`. Because every placeholder PNG in `game/art/` is visually loud and labeled `"PLACEHOLDER"`, any missed asset jumps out immediately in playtesting.
+2. **Affinity by Canva replacement order (highest impact first):**
+   - **Shared UI & menus:** join screen polish, scoreboard background, hand-lettered title, menu icons & title cards.
+   - **Stage 1 (Runner):** bushes, trees, parallax mountains, forests, floating islands, clouds.
+   - **Stages 2–4 (Rhythm & Reaction):** logs/bombs/swords, sitting character pose + grimace + meditation mats + Qi swirls + central stage, instructor & arrows, dojo/training yard backgrounds.
+   - **Stage 5 (Flappy Sword):** flying swords, normal walls, giant monster, purple Qi walls & streams.
+   - **Stages 6–9 (Pod Platformer & Basketball):** 4-player car rig, floating swords, enemies, boss states, basketball/hoops/court, arena backgrounds.
+   - **Story Mode:** cutscene/interstitial illustrations connecting Stages 1–9.
+3. **Mini-game descriptions & story script:** review and finalize every `title`, `tagline`, and `how_to_play` in `info.tres` plus all Story Mode dialogue/cutscenes.
+4. **Music & real SFX:** add music tracks (including the rhythm tracks for Stages 2 & 4 and the monster-roar shift in Stage 5) and real sound effects in `sfx.gd`.
 
 ---
 
 ## 10. Verification
 - **Input separation:** in the button tester, every player key lights only its tile, and arrows/Enter/Backspace never light a tile. Gamepad buttons never light a tile. Space and Escape do nothing in menus.
-- **Joining:** slots that never press never appear anywhere. Full-pod games include only full pods, and partial pods show as spectators.
+- **Joining & Ready Check parity:** slots that never press never appear anywhere. Full-pod games (Arena Fighter variants, Basketball) include only full pods (or configured bot fill-ins), and spectators get 0 points. During Ready Check, every player's confirmation badge appears in the exact split-screen cell/row/lane they occupy during gameplay.
 - **Identity rules:** pod-mates never share a color; pods never share a hat, after random assignment and after any host edit.
 - **Scoring:** automated checks for the points table, ties, teams and sit-outs.
-- **Hardware parity:** both runner versions play identically with keyboard, bots, `--fake 8` and real pods. Pulling power on a pod mid-game releases its buttons within 250 ms, and the game carries on.
+- **Placeholder discipline:** during G8–G15, every visual asset resolves to a clearly labeled placeholder file in `game/art/` listed in `ART.md`; after G16, zero `"PLACEHOLDER"` assets or draft descriptions remain anywhere in the build.
+- **Hardware parity:** all mini-games play identically with keyboard, bots, `--fake 8` and real pods. Pulling power on a pod mid-game releases its buttons within 250 ms, and the game carries on.
 - **Host controller:** turning the Bluetooth gamepad off mid-game pauses the game; turning it back on resumes control.
-- **Scale:** each game is tested at its minimum player count, at 20, and at 32 (bots fill the gap).
+- **Scale:** each game is tested at its minimum player count, at 20, and at 32 (bots fill the gap), and pod games at 2, 5, and 8 pods.
 - **Resolution:** the same layout on a 1080p screen, the Mac and the 4K TV; text and art sharp on the TV; TV in Game mode with overscan off, running at 4K 60 Hz.
-- **Party build:** exported Windows build, fullscreen at 4K, on the party PC with the bridge and the paired gamepad: a 30-minute session (join → several rounds → scoreboard each time) with no errors, then a forced quit and "Continue."
+- **Party build:** exported Windows build, fullscreen at 4K, on the party PC with the bridge and the paired gamepad: a full 9-stage Story Mode rehearsal (join → stages 1–9 → scoreboard each time) with no errors, then a forced quit and "Continue."
 
 ---
 
-## 11. Open questions
-None right now. The next decisions are the remaining mini-games (by about Dec 28) and the storyline.
+## 11. Open Artistic Director Decisions (resolved just-in-time before each milestone)
+**G8 (Rhythm) is fully unblocked and ready to build!** The remaining decisions will be confirmed with you right before each later milestone:
+
+1. **Reaction (G9):** Scoring style (cumulative points, best average, or knockout), fake-out cues, false-start penalty, and whether mosquito-catching is a variant alongside blocking arrows.
+2. **Flappy Sword Flying (G10):** How all 1–32 players remain visible (shared screen, `SplitScreen`, or per-pod sub-windows). *(Jetpack hold physics, elimination, and Story Mode finish-gate are locked in.)*
+3. **Pod Platformer & Basketball (G11–G13):** Partial-pod handling in Story Mode (strictly full pods vs. bot fill-in), PvP scoring (KOs / stocks / damage), co-op vs. MVP scoring in Waves/Boss, and 2-team vs. FFA hoops in Basketball. *(Fixed roles and auto-aim direction are locked in.)*
