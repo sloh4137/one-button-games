@@ -379,21 +379,57 @@ func _enter_title_phase() -> void:
 	_demo_timer = 0.0
 	_demo_jumping = false
 
-	# Footer host prompt
-	var footer: PanelContainer = PanelContainer.new()
-	footer.add_theme_stylebox_override("panel", _make_box(ACCENT_BLUE if _is_practice else ACCENT_GREEN, INK_DARK, 3, 14, 24, 14))
-	vbox.add_child(footer)
+	# Footer host actions (clickable with mouse or driven by host controller)
+	var foot_row: HBoxContainer = HBoxContainer.new()
+	foot_row.add_theme_constant_override("separation", 14)
+	vbox.add_child(foot_row)
 
-	var foot_lbl: Label = Label.new()
 	if _is_practice:
-		foot_lbl.text = "PRACTICE MODE (30s · NO POINTS)    ·    HOST: Enter / A to start Ready Check    ·    Backspace / B for Pause"
+		var start_btn: Button = _make_action_button(
+			"Start Practice Ready Check ▶  (Enter / A)",
+			ACCENT_BLUE,
+			Color.WHITE,
+			func() -> void:
+				Sfx.play_degree(2, 5, 0.05)
+				_enter_ready_phase()
+		)
+		start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot_row.add_child(start_btn)
 	else:
-		foot_lbl.text = "HOST: Enter / A to Play    ·    X / P for Practice (30s, No Points)    ·    Backspace / B for Pause"
-	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot_lbl.add_theme_font_override("font", FONT_BOLD)
-	foot_lbl.add_theme_font_size_override("font_size", 23)
-	foot_lbl.add_theme_color_override("font_color", Color.WHITE)
-	footer.add_child(foot_lbl)
+		var play_btn: Button = _make_action_button(
+			"Play ▶  (Enter / A)",
+			ACCENT_GREEN,
+			Color.WHITE,
+			func() -> void:
+				Sfx.play_degree(2, 5, 0.05)
+				_enter_ready_phase()
+		)
+		play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot_row.add_child(play_btn)
+
+		var prac_btn: Button = _make_action_button(
+			"Practice · 30s, No Points  (X / P)",
+			ACCENT_BLUE,
+			Color.WHITE,
+			func() -> void:
+				_is_practice = true
+				_options["practice"] = true
+				_options["round_seconds"] = GameManager.PRACTICE_DURATION_SEC
+				GameManager.pending_minigame_options = _options.duplicate(true)
+				Sfx.play_degree(2, 5, 0.05)
+				_enter_ready_phase()
+		)
+		prac_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot_row.add_child(prac_btn)
+
+	var pause_btn: Button = _make_action_button(
+		"Pause  (Backspace / B)",
+		CARD_BG,
+		INK_DARK,
+		func() -> void:
+			_pause_menu.open()
+	)
+	foot_row.add_child(pause_btn)
 
 
 func _tick_title_demo(delta: float) -> void:
@@ -821,21 +857,54 @@ func _enter_results_phase() -> void:
 		if not norm_places.has(sp_pid):
 			grid.add_child(_build_result_row(sp_pid, "SPEC", 0, "Sat out", true))
 
-	# Host prompt
-	var foot_card: PanelContainer = PanelContainer.new()
-	foot_card.add_theme_stylebox_override("panel", _make_box(ACCENT_BLUE if _is_practice else ACCENT_GREEN, INK_DARK, 3, 14, 24, 12))
-	vbox.add_child(foot_card)
+	# Host actions (clickable with mouse or driven by host controller)
+	var foot_row: HBoxContainer = HBoxContainer.new()
+	foot_row.add_theme_constant_override("separation", 14)
+	vbox.add_child(foot_row)
 
-	var foot_lbl: Label = Label.new()
 	if _is_practice:
-		foot_lbl.text = "HOST: Enter / A: Play for Real ▶    ·    X / P: Practice Again    ·    Backspace / B: Menu"
+		var real_btn: Button = _make_action_button(
+			"Play for Real ▶  (Enter / A)",
+			ACCENT_GREEN,
+			Color.WHITE,
+			func() -> void:
+				Sfx.play_degree(4, 5, 0.06)
+				GameManager.complete_practice_round(_info, "play_real")
+		)
+		real_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot_row.add_child(real_btn)
+
+		var again_btn: Button = _make_action_button(
+			"Practice Again  (X / P)",
+			ACCENT_BLUE,
+			Color.WHITE,
+			func() -> void:
+				Sfx.play_degree(2, 5, 0.05)
+				GameManager.complete_practice_round(_info, "practice_again")
+		)
+		again_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot_row.add_child(again_btn)
+
+		var menu_btn: Button = _make_action_button(
+			"Menu  (Backspace / B)",
+			CARD_BG,
+			INK_DARK,
+			func() -> void:
+				Sfx.play_degree(0, 4, 0.05)
+				GameManager.complete_practice_round(_info, "menu")
+		)
+		foot_row.add_child(menu_btn)
 	else:
-		foot_lbl.text = "HOST: Press Enter / A to see the Running Scoreboard ▶"
-	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot_lbl.add_theme_font_override("font", FONT_BOLD)
-	foot_lbl.add_theme_font_size_override("font_size", 23)
-	foot_lbl.add_theme_color_override("font_color", Color.WHITE)
-	foot_card.add_child(foot_lbl)
+		var cont_btn: Button = _make_action_button(
+			"Continue to Running Scoreboard ▶  (Click / Enter / A)",
+			ACCENT_GREEN,
+			Color.WHITE,
+			func() -> void:
+				Sfx.play_degree(4, 5, 0.06)
+				GameManager.complete_minigame_round(_info, _results)
+		)
+		cont_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot_row.add_child(cont_btn)
 
 
 func _build_podium(ordered_pids: Array[int], norm_places: Dictionary, round_points: Dictionary) -> Control:
@@ -1022,6 +1091,23 @@ func _clear_ui() -> void:
 	_demo_badge = null
 	_countdown_backdrop = null
 	_countdown_label = null
+
+
+func _make_action_button(text: String, bg_color: Color, text_color: Color, on_press: Callable) -> Button:
+	var btn: Button = Button.new()
+	btn.text = text
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_font_override("font", FONT_BOLD)
+	btn.add_theme_font_size_override("font_size", 22)
+	btn.add_theme_color_override("font_color", text_color)
+	btn.add_theme_color_override("font_hover_color", text_color)
+	btn.add_theme_color_override("font_pressed_color", text_color)
+	btn.add_theme_stylebox_override("normal", _make_box(bg_color, INK_DARK, 3, 14, 22, 12))
+	btn.add_theme_stylebox_override("hover", _make_box(bg_color.lightened(0.08), INK_DARK, 3, 14, 22, 12))
+	btn.add_theme_stylebox_override("pressed", _make_box(bg_color.darkened(0.08), INK_DARK, 3, 14, 22, 12))
+	btn.pressed.connect(on_press)
+	return btn
 
 
 func _make_pill(text: String, accent: Color) -> PanelContainer:

@@ -27,6 +27,7 @@ signal quit_to_menu_requested()
 var is_open: bool = false
 
 var _cursor: HostCursor = null
+var _card: PanelContainer = null
 var _notice_panel: PanelContainer = null
 var _notice_style: StyleBoxFlat = null
 var _notice_label: Label = null
@@ -100,14 +101,14 @@ func _build_ui() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
 
-	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(560, 0)
-	card.add_theme_stylebox_override("panel", _make_box(CARD_BG, INK_DARK, 3, 20, 32, 28))
-	center.add_child(card)
+	_card = PanelContainer.new()
+	_card.custom_minimum_size = Vector2(560, 0)
+	_card.add_theme_stylebox_override("panel", _make_box(CARD_BG, INK_DARK, 3, 20, 32, 28))
+	center.add_child(_card)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
-	card.add_child(vbox)
+	_card.add_child(vbox)
 
 	var title: Label = Label.new()
 	title.text = "PAUSED"
@@ -118,7 +119,7 @@ func _build_ui() -> void:
 	vbox.add_child(title)
 
 	var sub: Label = Label.new()
-	sub.text = "Host Controller Only  ·  Arrows / D-pad + Enter / A"
+	sub.text = "Host Only  ·  Mouse / Arrows / D-pad + Click / Enter / A"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 16)
 	sub.add_theme_color_override("font_color", INK_MUTED)
@@ -180,6 +181,7 @@ func _build_ui() -> void:
 	_cursor.focus_changed.connect(_on_cursor_focus_changed)
 	_cursor.confirm_pressed.connect(_on_cursor_confirm_pressed)
 	_cursor.back_pressed.connect(_on_cursor_back_pressed)
+	_cursor.outside_clicked.connect(_on_cursor_outside_clicked)
 
 
 func _register_targets() -> void:
@@ -226,6 +228,12 @@ func _on_cursor_confirm_pressed(target: HostCursor.Target) -> void:
 func _on_cursor_back_pressed(_target: HostCursor.Target) -> void:
 	Sfx.play_degree(0, 4, 0.04)
 	close(true)
+
+
+func _on_cursor_outside_clicked(_global_pos: Vector2) -> void:
+	if _card != null and not Rect2(Vector2.ZERO, _card.size).has_point(_card.get_local_mouse_position()):
+		Sfx.play_degree(0, 4, 0.04)
+		close(true)
 
 
 func _make_box(

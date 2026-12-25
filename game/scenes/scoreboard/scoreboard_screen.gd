@@ -89,6 +89,13 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	var confirm: bool = event.is_action_pressed(&"host_confirm", false)
 	var back: bool = event.is_action_pressed(&"host_back", false) and not GameManager.scoreboard_return_to_playlist
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				confirm = true
+			elif mb.button_index == MOUSE_BUTTON_RIGHT and not GameManager.scoreboard_return_to_playlist:
+				back = true
 	if not confirm and not back:
 		return
 
@@ -229,9 +236,9 @@ func _build_ui() -> void:
 
 	_prompt_label = Label.new()
 	if GameManager.scoreboard_return_to_playlist:
-		_prompt_label.text = "HOST: Press Enter / A to continue ▶"
+		_prompt_label.text = "HOST: Click or press Enter / A to continue ▶"
 	else:
-		_prompt_label.text = "HOST: Press Enter / A or Backspace / B to return to Menu"
+		_prompt_label.text = "HOST: Click or press Enter / A / Backspace / B to return to Menu"
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_label.add_theme_font_override("font", FONT_BOLD)
 	_prompt_label.add_theme_font_size_override("font_size", 24)

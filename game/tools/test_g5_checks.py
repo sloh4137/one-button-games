@@ -361,8 +361,22 @@ class TestG5FlowAndPersistence(unittest.TestCase):
             "GameManager.reset_scoreboard_only",
             "GameManager.start_new_party",
             "set_global_note_mode",
+            "practice_control",
+            "_on_cursor_outside_clicked",
         ):
             self.assertIn(sym, menu_src, f"Missing '{sym}' in menu.gd")
+
+        cursor_src = (GAME_DIR / "core" / "ui" / "host_cursor.gd").read_text(encoding="utf-8")
+        for sym in (
+            "mouse_enabled",
+            "InputEventMouseMotion",
+            "InputEventMouseButton",
+            "MOUSE_BUTTON_LEFT",
+            "MOUSE_BUTTON_RIGHT",
+            "outside_clicked",
+            "find_target_at_point",
+        ):
+            self.assertIn(sym, cursor_src, f"Missing '{sym}' in host_cursor.gd")
 
         boot_src = BOOT_GD.read_text(encoding="utf-8")
         self.assertIn("has_saved_party", boot_src)
