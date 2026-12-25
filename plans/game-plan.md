@@ -542,11 +542,11 @@ Both rhythm games share a common beat clock, note chart format, hit-window gradi
 - **Layout (decided):** `SplitScreen` with **one sub-window per pod** (e.g. `GRID` of up to 8 pod sub-windows). Inside each pod's sub-window, **each joined player in that pod owns their own individual lane** (up to 4 lanes per pod sub-window) to keep visuals clean and easy to follow at up to 32 players.
 - **Scoring & bomb rule (decided):** **score-based** over the round with **individual points** per player (not elimination). Slicing logs on the beat earns points; **hitting a bomb deducts 1 point**. Sharing the pod sub-window is purely for cleaner layout, not forced team scoring.
 - **Pattern choreography & seed (decided):** all pod sub-viewports share the **exact same random seed**, so every pod gets the same fair sequence of patterns. Log/bomb streams mix synchronized and staggered beat patterns across the 4 lanes:
-  - **All together** (all 4 lanes simultaneously)
-  - **Left-to-right cascade:** `1 2 3 4`
-  - **Right-to-left cascade:** `4 3 2 1`
-  - **Pairs:** `1 1 2 2` and `2 2 1 1`
-  - **Alternating:** `1 2 1 2` and `2 1 2 1`
+  - **All together** (`1 1 1 1` — all 4 lanes on Beat 1)
+  - **Top-to-bottom cascade:** `1 2 3 4`
+  - **Bottom-to-top cascade:** `4 3 2 1`
+  - **Pairs:** `1 1 3 3` and `3 3 1 1`
+  - **Alternating:** `1 3 1 3` and `3 1 3 1`
 - **Full pods:** **not needed** (`needs_full_pods = false`); a pod with 1–4 joined players simply shows those players' lanes inside its sub-window.
 - **Ready check:** uses the exact same pod-sub-window + per-player-lane layout so every player confirms "Ready" in their exact lane before the first beat drops.
 - **Placeholder art (`game/art/`):** chopping block/lane strip, intact wood log, sliced log halves, bomb, bomb explosion flash, sword slash arc, beat hit-zone indicator, background, title card & icon.
