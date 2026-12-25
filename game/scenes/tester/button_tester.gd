@@ -38,6 +38,7 @@ const HOST_ACTION_DEFS: Array[Dictionary] = [
 	{"action": &"host_right", "label": "RIGHT", "hint": "Right / D-Right"},
 	{"action": &"host_confirm", "label": "CONFIRM", "hint": "Enter / A"},
 	{"action": &"host_back", "label": "BACK", "hint": "Backspace / B"},
+	{"action": &"host_practice", "label": "PRACTICE", "hint": "P / X"},
 ]
 
 const SCALE_CYCLE: Array[Dictionary] = [
@@ -127,12 +128,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F7:
 				Sfx.play_winner_jingle()
 			KEY_F2:
-				get_tree().change_scene_to_file("res://scenes/art_test/art_test.tscn")
 				get_viewport().set_input_as_handled()
+				get_tree().change_scene_to_file("res://scenes/art_test/art_test.tscn")
 			KEY_SPACE:
 				_set_host_log("Space ignored (locked out of ui_accept / host)")
 			KEY_ESCAPE:
 				_set_host_log("Escape ignored (locked out of ui_cancel / host)")
+
+	if event is InputEventJoypadButton:
+		var jb: InputEventJoypadButton = event as InputEventJoypadButton
+		if jb.pressed:
+			var jname: String = Input.get_joy_name(jb.device)
+			_set_host_log("Joy %d (%s): raw btn %d" % [jb.device, jname, int(jb.button_index)])
 
 	for def: Dictionary in HOST_ACTION_DEFS:
 		var action: StringName = def["action"] as StringName
@@ -503,6 +510,7 @@ func _build_host_panel() -> Control:
 
 	actions_vbox.add_child(_build_host_button(&"host_confirm", "CONFIRM", "Enter / Keypad Enter / Gamepad A"))
 	actions_vbox.add_child(_build_host_button(&"host_back", "BACK / PAUSE", "Backspace / Gamepad B"))
+	actions_vbox.add_child(_build_host_button(&"host_practice", "PRACTICE (30s)", "P / Gamepad X"))
 
 	var spacer: Control = Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -679,8 +687,8 @@ func _refresh_gamepad_panel() -> void:
 		_gamepad_dot_style.bg_color = DOT_ONLINE
 		var names: PackedStringArray = PackedStringArray()
 		for p: Dictionary in pads:
-			names.append(String(p["name"]))
-		_gamepad_status_label.text = "Gamepad connected:\n%s" % ", ".join(names)
+			names.append("%s [%s]" % [String(p["name"]), String(p.get("layout", "auto"))])
+		_gamepad_status_label.text = "Gamepad (%s):\n%s" % [ButtonHub.get_gamepad_layout_label(), ", ".join(names)]
 
 
 func _refresh_host_indicators() -> void:

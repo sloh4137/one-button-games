@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="PackedScene" path="res://minigames/press_to_win/press_to_win.tscn" id="2_scene"]
+[ext_resource type="Script" path="res://core/music_scale.gd" id="3_scale"]
+
+[sub_resource type="Resource" id="Resource_d_minor_pent"]
+script = ExtResource("3_scale")
+scale_name = "Minor Pentatonic"
+root = 2
+steps = PackedInt32Array(0, 3, 5, 7, 10)
+
+[resource]
+script = ExtResource("1_info")
+id = "pod_squad_press"
+title = "Pod Squad Press"
+tagline = "Full-pod team race!"
+how_to_play = "All 4 players on your pod must press their button after GO! First complete pod wins as a team. Partial pods sit out as spectators."
+scene = ExtResource("2_scene")
+min_players = 8
+max_players = 32
+layout = 2
+team_size = 4
+needs_full_pods = true
+min_pods = 2
+allows_host_player = false
+scale = SubResource("Resource_d_minor_pent")
+note_mode = 1
+round_seconds = 15.0
+default_options = {
+"mode": "teams"
+}
