@@ -325,6 +325,205 @@ def make_center_art(path: pathlib.Path) -> None:
     c.save_png(path)
 
 
+# ---------------------------------------------------------------------------
+# Cultivating Qi (Story #4) Placeholders
+# ---------------------------------------------------------------------------
+
+def draw_ring_circle(
+    c: Canvas,
+    cx: int,
+    cy: int,
+    outer_r: int,
+    inner_r: int,
+    color: RGBA,
+) -> None:
+    r_out2 = outer_r * outer_r
+    r_in2 = inner_r * inner_r
+    y0 = max(0, cy - outer_r - 1)
+    y1 = min(c.height, cy + outer_r + 2)
+    x0 = max(0, cx - outer_r - 1)
+    x1 = min(c.width, cx + outer_r + 2)
+    for y in range(y0, y1):
+        dy2 = (y - cy) * (y - cy)
+        for x in range(x0, x1):
+            d2 = (x - cx) * (x - cx) + dy2
+            if r_in2 <= d2 <= r_out2:
+                c.blend_pixel(x, y, color)
+
+
+def make_qi_bg(path: pathlib.Path) -> None:
+    """1920x1080 placeholder dojo courtyard background (3840x2160 in final G16 pass)."""
+    c = Canvas(1920, 1080, (242, 238, 226, 255))
+    c.draw_grid(96, (228, 223, 210, 255))
+    # Subtle warm courtyard lower area & cool serene upper terrace behind stage
+    c.fill_rect(0, 0, 1920, 326, (226, 234, 228, 255))
+    c.hline(0, 1920, 324, (132, 146, 138, 255), thickness=6)
+    draw_placeholder_box(
+        c,
+        24,
+        24,
+        1896,
+        1056,
+        fill=(242, 238, 226, 0),
+        border=(144, 140, 130, 255),
+        accent=(186, 182, 170, 255),
+        lines=[
+            ("PLACEHOLDER", 6),
+            ("CULTIVATING QI DOJO COURTYARD BG", 4),
+        ],
+        border_thickness=8,
+    )
+    c.save_png(path)
+
+
+def make_qi_stage(path: pathlib.Path) -> None:
+    """1024x320 central elevated meditation pavilion stage placeholder."""
+    c = Canvas(1024, 320, (0, 0, 0, 0))
+    draw_placeholder_box(
+        c,
+        16,
+        24,
+        1008,
+        304,
+        fill=(210, 184, 144, 255),
+        border=INK,
+        accent=(142, 106, 62, 255),
+        lines=[
+            ("PLACEHOLDER", 4),
+            ("CENTRAL STAGE", 5),
+        ],
+        border_thickness=10,
+    )
+    c.save_png(path)
+
+
+def make_qi_master(path: pathlib.Path) -> None:
+    """256x256 meditating master NPC on the central stage."""
+    c = Canvas(256, 256, (0, 0, 0, 0))
+    draw_placeholder_box(
+        c,
+        16,
+        16,
+        240,
+        240,
+        fill=(136, 186, 166, 255),
+        border=INK,
+        accent=(64, 122, 100, 255),
+        lines=[
+            ("PLACEHOLDER", 2),
+            ("QI", 4),
+            ("MASTER", 3),
+        ],
+        border_thickness=8,
+    )
+    c.save_png(path)
+
+
+def make_qi_mat(path: pathlib.Path) -> None:
+    """256x160 individual meditation mat placeholder (neutral straw/cloth)."""
+    c = Canvas(256, 160, (0, 0, 0, 0))
+    draw_placeholder_box(
+        c,
+        10,
+        14,
+        246,
+        146,
+        fill=(232, 214, 176, 255),
+        border=INK,
+        accent=(172, 146, 98, 255),
+        lines=[
+            ("PLACEHOLDER", 2),
+            ("MAT", 3),
+        ],
+        border_thickness=8,
+    )
+    c.save_png(path)
+
+
+def make_qi_ring(path: pathlib.Path) -> None:
+    """256x256 white converging / center target ring (tinted cleanly in-game)."""
+    c = Canvas(256, 256, (0, 0, 0, 0))
+    draw_ring_circle(c, 128, 128, 122, 114, INK)
+    draw_ring_circle(c, 128, 128, 114, 96, WHITE)
+    draw_ring_circle(c, 128, 128, 96, 90, INK)
+    c.save_png(path)
+
+
+def make_qi_swirl(path: pathlib.Path) -> None:
+    """160x160 bright jade/gold Qi swirl sprite (appears on Good / Perfect)."""
+    c = Canvas(160, 160, (0, 0, 0, 0))
+    draw_ring_circle(c, 80, 80, 70, 52, (98, 224, 186, 240))
+    draw_ring_circle(c, 80, 80, 52, 44, INK)
+    draw_ring_circle(c, 80, 80, 36, 18, (246, 224, 116, 245))
+    c.fill_rect(66, 66, 94, 94, (255, 252, 232, 255))
+    c.save_png(path)
+
+
+def make_qi_grimace(path: pathlib.Path) -> None:
+    """160x160 comical grimace face overlay (appears briefly on Miss / Bad)."""
+    c = Canvas(160, 160, (0, 0, 0, 0))
+    draw_placeholder_box(
+        c,
+        10,
+        10,
+        150,
+        150,
+        fill=(246, 212, 206, 242),
+        border=(196, 56, 48, 255),
+        accent=INK,
+        lines=[
+            ("GRIMACE", 2),
+            ("X _ X", 3),
+        ],
+        border_thickness=8,
+    )
+    c.save_png(path)
+
+
+def make_qi_title_card(path: pathlib.Path) -> None:
+    """800x600 placeholder title card for Cultivating Qi."""
+    c = Canvas(800, 600, (244, 240, 232, 255))
+    draw_placeholder_box(
+        c,
+        20,
+        20,
+        780,
+        580,
+        fill=(212, 236, 226, 255),
+        border=INK,
+        accent=(56, 146, 116, 255),
+        lines=[
+            ("PLACEHOLDER", 5),
+            ("CULTIVATING QI", 5),
+            ("TITLE CARD (800X600)", 3),
+        ],
+        border_thickness=10,
+    )
+    c.save_png(path)
+
+
+def make_qi_menu_icon(path: pathlib.Path) -> None:
+    """400x300 placeholder menu icon for Cultivating Qi."""
+    c = Canvas(400, 300, (244, 240, 232, 255))
+    draw_placeholder_box(
+        c,
+        12,
+        12,
+        388,
+        288,
+        fill=(206, 236, 224, 255),
+        border=INK,
+        accent=(56, 146, 116, 255),
+        lines=[
+            ("PLACEHOLDER", 3),
+            ("CULTIVATING QI", 3),
+            ("MENU ICON", 3),
+        ],
+        border_thickness=8,
+    )
+    c.save_png(path)
+
+
 def generate_all(art_dir: pathlib.Path, force: bool = False) -> list[pathlib.Path]:
     targets = [
         (art_dir / "background" / "cutting_logs_bg.png", make_bg),
@@ -341,6 +540,15 @@ def generate_all(art_dir: pathlib.Path, force: bool = False) -> list[pathlib.Pat
         (art_dir / "ui" / "cutting_logs_title_card.png", make_title_card),
         (art_dir / "ui" / "cutting_logs_icon.png", make_menu_icon),
         (art_dir / "ui" / "cutting_logs_center_art.png", make_center_art),
+        (art_dir / "background" / "cultivating_qi_bg.png", make_qi_bg),
+        (art_dir / "objects" / "cultivating_qi_stage.png", make_qi_stage),
+        (art_dir / "objects" / "cultivating_qi_master.png", make_qi_master),
+        (art_dir / "objects" / "cultivating_qi_mat.png", make_qi_mat),
+        (art_dir / "objects" / "cultivating_qi_ring.png", make_qi_ring),
+        (art_dir / "objects" / "cultivating_qi_swirl.png", make_qi_swirl),
+        (art_dir / "objects" / "cultivating_qi_grimace.png", make_qi_grimace),
+        (art_dir / "ui" / "cultivating_qi_title_card.png", make_qi_title_card),
+        (art_dir / "ui" / "cultivating_qi_icon.png", make_qi_menu_icon),
     ]
     written: list[pathlib.Path] = []
     for path, fn in targets:

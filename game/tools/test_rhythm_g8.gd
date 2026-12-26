@@ -16,6 +16,8 @@ extends EditorScript
 const CUTTING_LOGS_INFO_PATH: String = "res://minigames/rhythm/cutting_logs/info.tres"
 const CUTTING_LOGS_SCENE_PATH: String = "res://minigames/rhythm/cutting_logs/cutting_logs.tscn"
 const CUTTING_LOGS_POD_PATH: String = "res://minigames/rhythm/cutting_logs/cutting_logs_pod.tscn"
+const CULTIVATING_QI_INFO_PATH: String = "res://minigames/rhythm/cultivating_qi/info.tres"
+const CULTIVATING_QI_SCENE_PATH: String = "res://minigames/rhythm/cultivating_qi/cultivating_qi.tscn"
 
 var _failures: int = 0
 
@@ -26,6 +28,7 @@ func _run() -> void:
 	_test_rhythm_judge_windows_and_bombs()
 	_test_rhythm_chart_patterns_and_fairness()
 	_test_throw_arc_geometry()
+	_test_cultivating_qi_chart_and_layout()
 	_test_pod_grouping_and_results()
 	_test_resources_and_placeholders()
 
@@ -107,6 +110,23 @@ func _test_throw_arc_geometry() -> void:
 	_expect(absf(p_mid.y - (start_p.lerp(end_p, 0.5).y - 60.0)) < 0.01, "Throw arc u=0.5 rises by arc_height")
 
 
+func _test_cultivating_qi_chart_and_layout() -> void:
+	var q1: RhythmChart = RhythmChart.generate_cultivating_qi_chart(2027, 50.0, 8.0, 4.0)
+	var q2: RhythmChart = RhythmChart.generate_cultivating_qi_chart(2027, 50.0, 8.0, 4.0)
+	_expect(q1.notes.size() == q2.notes.size() and q1.notes.size() >= 8, "Cultivating Qi 30s chart is deterministic")
+	_expect(q1.first_spawn_beat >= 8.0, "Cultivating Qi waits at least 8 beats before spawning")
+	for n: RhythmChart.Note in q1.notes:
+		_expect(n.kind == RhythmChart.NoteKind.LOG, "Cultivating Qi is tap-only with zero bombs")
+		_expect(int(roundf(n.hit_beat)) % 4 == 0, "Cultivating Qi breaths align strictly to Beat 1 downbeats")
+		_expect(is_equal_approx(n.hit_beat - n.spawn_beat, 4.0), "Converging circles appear a full 4 beats early")
+
+	var lay32: Dictionary = CultivatingQiStage.compute_seat_layout(32)
+	var seats32: Array = lay32["seats"] as Array
+	_expect(seats32.size() == 32, "Cultivating Qi layout seats all 32 players")
+	_expect(absf(CultivatingQiStage.evaluate_ring_radius(90.0, 30.0, 0.0) - 90.0) < 0.01, "Ring starts at outer_radius")
+	_expect(absf(CultivatingQiStage.evaluate_ring_radius(90.0, 30.0, 1.0) - 30.0) < 0.01, "Ring converges to target_radius at u=1")
+
+
 func _test_pod_grouping_and_results() -> void:
 	var stats: Array[Dictionary] = [
 		{ "pid": 0, "score": 45, "perfects": 12, "goods": 4, "bomb_hits": 0 },
@@ -130,3 +150,8 @@ func _test_resources_and_placeholders() -> void:
 	_expect(ResourceLoader.exists(CUTTING_LOGS_POD_PATH), "Cutting Logs pod scene exists")
 	var info: MinigameInfo = load(CUTTING_LOGS_INFO_PATH) as MinigameInfo
 	_expect(info != null and info.id == "cutting_logs" and not info.needs_full_pods, "Cutting Logs MinigameInfo valid")
+
+	_expect(ResourceLoader.exists(CULTIVATING_QI_INFO_PATH), "Cultivating Qi info.tres exists")
+	_expect(ResourceLoader.exists(CULTIVATING_QI_SCENE_PATH), "Cultivating Qi scene exists")
+	var qinfo: MinigameInfo = load(CULTIVATING_QI_INFO_PATH) as MinigameInfo
+	_expect(qinfo != null and qinfo.id == "cultivating_qi" and not qinfo.needs_full_pods, "Cultivating Qi MinigameInfo valid")

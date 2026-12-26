@@ -237,6 +237,67 @@ static func generate_cutting_logs_chart(
 	return chart
 
 
+## Generates a calming, deterministic Cultivating Qi chart (Story #4 — 30s break).
+## Shared across all players on screen (tap-only, zero bombs, all notes on lane 0):
+##   - Breaths align STRICTLY to the downbeat (Beat 1 of every 4/4 measure).
+##   - Waits `p_wait_beats` (default 8 beats = 2 full 4/4 measures) before the
+##     first converging circle spawns (`spawn_beat = 8.0`).
+##   - `p_travel_beats` defaults to 4.0 beats (1 full measure) so circles appear
+##     early and breathe smoothly inward from one downbeat to the next!
+static func generate_cultivating_qi_chart(
+	p_seed: int,
+	total_beats: float,
+	p_wait_beats: float = DEFAULT_WAIT_BEATS,
+	p_travel_beats: float = DEFAULT_TRAVEL_BEATS,
+) -> RhythmChart:
+	var chart: RhythmChart = RhythmChart.new()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	if p_seed == 0:
+		rng.randomize()
+		chart.chart_seed = int(rng.randi() & 0x7FFFFFFF)
+		if chart.chart_seed == 0:
+			chart.chart_seed = 1
+		rng.seed = chart.chart_seed
+	else:
+		chart.chart_seed = p_seed
+		rng.seed = p_seed
+
+	chart.wait_beats = maxf(BEATS_PER_MEASURE, ceilf(p_wait_beats / BEATS_PER_MEASURE) * BEATS_PER_MEASURE)
+	chart.travel_beats = maxf(BEATS_PER_MEASURE, roundf(p_travel_beats / BEATS_PER_MEASURE) * BEATS_PER_MEASURE)
+
+	# First downbeat hit lands cleanly on Beat 1 after wait_beats + travel_beats (beat 12.0).
+	var first_hit_measure_beat: float = ceilf((chart.wait_beats + chart.travel_beats) / BEATS_PER_MEASURE) * BEATS_PER_MEASURE
+	var end_hit_beat: float = maxf(first_hit_measure_beat + 4.0, floorf((total_beats - 1.0) / BEATS_PER_MEASURE) * BEATS_PER_MEASURE)
+
+	var cur_measure_beat: float = first_hit_measure_beat
+	var wave_idx: int = 0
+	var next_note_id: int = 0
+
+	while cur_measure_beat <= end_hit_beat + 0.001:
+		var n: Note = Note.new()
+		n.id = next_note_id
+		next_note_id += 1
+		n.lane_index = 0
+		n.hit_beat = cur_measure_beat
+		n.travel_beats = chart.travel_beats
+		n.spawn_beat = n.hit_beat - n.travel_beats
+		n.kind = NoteKind.LOG
+		n.pattern = PatternKind.ALL
+		n.pattern_name = "DOWNBEAT"
+		n.wave_index = wave_idx
+
+		chart.notes.append(n)
+		(chart.notes_by_lane[0] as Array).append(n)
+		chart.patterns_used["DOWNBEAT"] = int(chart.patterns_used.get("DOWNBEAT", 0)) + 1
+		chart.first_spawn_beat = minf(chart.first_spawn_beat, n.spawn_beat)
+		chart.last_hit_beat = maxf(chart.last_hit_beat, n.hit_beat)
+
+		cur_measure_beat += BEATS_PER_MEASURE
+		wave_idx += 1
+
+	return chart
+
+
 ## Exact 0-indexed beat offsets within a 4-beat measure (Beat 1=0, Beat 2=1, Beat 3=2, Beat 4=3).
 static func pattern_beat_offsets(pat: PatternKind) -> Array[float]:
 	match pat:

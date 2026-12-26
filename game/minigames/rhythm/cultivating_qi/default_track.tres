@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="RhythmTrack" format=3 uid="uid://dbbiaj8ky28qy"]
+
+[ext_resource type="Script" uid="uid://dyerhdtcw8xnf" path="res://minigames/rhythm/shared/rhythm_track.gd" id="1_track"]
+
+[resource]
+script = ExtResource("1_track")
+track_id = "cultivating_qi_default"
+title = "Cultivating Qi Beat"
+bpm = 100.0

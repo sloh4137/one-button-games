@@ -29,6 +29,16 @@ POD_TSCN = CUTTING_DIR / "cutting_logs_pod.tscn"
 GAME_GD = CUTTING_DIR / "cutting_logs.gd"
 GAME_TSCN = CUTTING_DIR / "cutting_logs.tscn"
 INFO_TRES = CUTTING_DIR / "info.tres"
+TRACK_TRES = CUTTING_DIR / "default_track.tres"
+
+QI_DIR = RHYTHM_DIR / "cultivating_qi"
+QI_STAGE_GD = QI_DIR / "cultivating_qi_stage.gd"
+QI_DEMO_GD = QI_DIR / "cultivating_qi_demo.gd"
+QI_GAME_GD = QI_DIR / "cultivating_qi.gd"
+QI_GAME_TSCN = QI_DIR / "cultivating_qi.tscn"
+QI_INFO_TRES = QI_DIR / "info.tres"
+QI_TRACK_TRES = QI_DIR / "default_track.tres"
+SIT_TEMPLATE_SVG = GAME_DIR / "art" / "templates" / "template_character_sit_512.svg"
 ART_MD = RHYTHM_DIR / "ART.md"
 
 SPLIT_GD = GAME_DIR / "core" / "split_screen.gd"
@@ -244,6 +254,15 @@ class TestG8PlaceholdersAndArtDoc(unittest.TestCase):
             GAME_DIR / "art" / "ui" / "cutting_logs_title_card.png": (800, 600),
             GAME_DIR / "art" / "ui" / "cutting_logs_icon.png": (400, 300),
             GAME_DIR / "art" / "ui" / "cutting_logs_center_art.png": (1280, 720),
+            GAME_DIR / "art" / "background" / "cultivating_qi_bg.png": (1920, 1080),
+            GAME_DIR / "art" / "objects" / "cultivating_qi_stage.png": (1024, 320),
+            GAME_DIR / "art" / "objects" / "cultivating_qi_master.png": (256, 256),
+            GAME_DIR / "art" / "objects" / "cultivating_qi_mat.png": (256, 160),
+            GAME_DIR / "art" / "objects" / "cultivating_qi_ring.png": (256, 256),
+            GAME_DIR / "art" / "objects" / "cultivating_qi_swirl.png": (160, 160),
+            GAME_DIR / "art" / "objects" / "cultivating_qi_grimace.png": (160, 160),
+            GAME_DIR / "art" / "ui" / "cultivating_qi_title_card.png": (800, 600),
+            GAME_DIR / "art" / "ui" / "cultivating_qi_icon.png": (400, 300),
         }
         for path, dims in expected_pngs.items():
             self.assertTrue(path.is_file(), f"Missing Cutting Logs placeholder PNG: {path}")
@@ -368,6 +387,14 @@ class TestG8IndividualScoringAndWiring(unittest.TestCase):
             GAME_GD,
             GAME_TSCN,
             INFO_TRES,
+            TRACK_TRES,
+            QI_STAGE_GD,
+            QI_DEMO_GD,
+            QI_GAME_GD,
+            QI_GAME_TSCN,
+            QI_INFO_TRES,
+            QI_TRACK_TRES,
+            SIT_TEMPLATE_SVG,
             ART_MD,
             PLACEHOLDER_GEN_PY,
             TEST_RHYTHM_GD,
@@ -375,21 +402,24 @@ class TestG8IndividualScoringAndWiring(unittest.TestCase):
         for path in required:
             self.assertTrue(path.is_file(), f"Missing required G8 file: {path}")
 
-        # MinigameRegistry lists Cutting Logs
+        # MinigameRegistry lists both Cutting Logs and Cultivating Qi
         reg_src = REGISTRY_GD.read_text(encoding="utf-8")
         self.assertIn("res://minigames/rhythm/cutting_logs/info.tres", reg_src)
+        self.assertIn("res://minigames/rhythm/cultivating_qi/info.tres", reg_src)
 
-        # Every res:// path inside info.tres exists on disk
-        info_src = INFO_TRES.read_text(encoding="utf-8")
-        for res_path in re.findall(r'"(res://[^"]+)"', info_src):
-            disk_path = GAME_DIR / res_path.removeprefix("res://")
-            self.assertTrue(disk_path.is_file(), f"info.tres references missing file: {res_path}")
-        self.assertIn('id = "cutting_logs"', info_src)
-        self.assertIn("needs_full_pods = false", info_src)
+        # Every res:// path inside both info.tres files exists on disk
+        for info_file, expected_id in ((INFO_TRES, "cutting_logs"), (QI_INFO_TRES, "cultivating_qi")):
+            info_src = info_file.read_text(encoding="utf-8")
+            for res_path in re.findall(r'"(res://[^"]+)"', info_src):
+                disk_path = GAME_DIR / res_path.removeprefix("res://")
+                self.assertTrue(disk_path.is_file(), f"{info_file} references missing file: {res_path}")
+            self.assertIn(f'id = "{expected_id}"', info_src)
+            self.assertIn("needs_full_pods = false", info_src)
 
         # Scene root node types match script inheritance
         self.assertIn('[node name="CuttingLogs" type="Node"]', GAME_TSCN.read_text(encoding="utf-8"))
         self.assertIn('[node name="CuttingLogsPod" type="Node2D"]', POD_TSCN.read_text(encoding="utf-8"))
+        self.assertIn('[node name="CultivatingQi" type="Node"]', QI_GAME_TSCN.read_text(encoding="utf-8"))
 
         # SplitScreen exposes pod sub-window API, centered leftover layout, and centered hat badge
         split_src = SPLIT_GD.read_text(encoding="utf-8")
@@ -461,8 +491,70 @@ class TestG8IndividualScoringAndWiring(unittest.TestCase):
         leftovers = sorted(x[3] for x in cands[:count])
         self.assertEqual(leftovers, [4], "8-pod 3x3 grid must place the empty cell at center index 4 = (1,1)")
 
+    def test_cultivating_qi_seating_layout_scales_1_to_32_players(self) -> None:
+        # Mirror CultivatingQiStage.compute_seat_layout across 1, 4, 8, 16, 20, 32 players
+        area_x, area_y, area_w, area_h = 56.0, 336.0, 1808.0, 712.0
+        for n in (1, 4, 8, 16, 20, 32):
+            if n <= 4:
+                cols, rows = n, 1
+            elif n <= 8:
+                cols, rows = 4, 2
+            elif n <= 16:
+                cols, rows = 8, 2
+            elif n <= 24:
+                cols, rows = 8, 3
+            else:
+                cols, rows = 8, max(4, math.ceil(n / 8.0))
+            cell_w = area_w / cols
+            cell_h = area_h / rows
+            self.assertGreaterEqual(min(cell_w, cell_h), 175.0, f"Seats too small at {n} players: {cell_w}x{cell_h}")
+            self.assertGreaterEqual(cols * rows, n)
+
+        # CultivatingQi & CultivatingQiStage: 30s break, downbeat-only, early 4-beat circle, dantian alignment
+        self.assertIn("round_seconds = 30.0", QI_INFO_TRES.read_text(encoding="utf-8"))
+        sit_svg = SIT_TEMPLATE_SVG.read_text(encoding="utf-8")
+        self.assertIn('viewBox="0 0 512 512"', sit_svg)
+        self.assertIn('cx="256" cy="352"', sit_svg)
+
+        qi_game_src = QI_GAME_GD.read_text(encoding="utf-8")
+        self.assertGreaterEqual(parse_gd_float(qi_game_src, "DEFAULT_ROUND_SECONDS"), 25.0)
+        self.assertEqual(parse_gd_float(qi_game_src, "DEFAULT_TRAVEL_BEATS"), 4.0)
+        shell_src = (GAME_DIR / "core" / "minigame_shell.gd").read_text(encoding="utf-8")
+        self.assertIn("CultivatingQiDemo", shell_src, "MinigameShell must mount CultivatingQiDemo on title screen")
+        for sym in (
+            "RhythmChart.generate_cultivating_qi_chart",
+            "CultivatingQiStage",
+            "RhythmClock",
+            "RhythmBot",
+            "func enter_ready_mode",
+            "func exit_ready_mode",
+            "func handles_ready_audio",
+            "func get_player_ready_anchor",
+        ):
+            self.assertIn(sym, qi_game_src, f"CultivatingQi missing {sym}")
+
+        qi_stage_src = QI_STAGE_GD.read_text(encoding="utf-8")
+        self.assertEqual(parse_gd_float(qi_stage_src, "DANTIAN_SVG_Y"), 352.0)
+        for sym in (
+            "static func compute_seat_layout",
+            "static func evaluate_ring_radius",
+            "dantian_pos",
+            "TEX_STAGE",
+            "TEX_MASTER",
+            "TEX_MAT",
+            "TEX_RING",
+            "TEX_SWIRL",
+            "TEX_GRIMACE",
+            "_draw_foreground_fx",
+            "_make_cached_label",
+        ):
+            self.assertIn(sym, qi_stage_src, f"CultivatingQiStage missing {sym}")
+        self.assertNotIn("draw_string_outline(", qi_stage_src, "Avoid slow draw_string_outline in CultivatingQiStage")
+        self.assertNotIn("draw_string(", qi_stage_src, "Use cached Label nodes instead of draw_string in CultivatingQiStage")
+        self.assertNotIn("Sfx.play_note(", qi_stage_src, "Do not play per-player musical notes during Cultivating Qi gameplay")
+
         # Guard against invalid Godot 4 typed array casts (`as Array[...]`) across all G8 scripts
-        for gd_path in (TRACK_GD, CLOCK_GD, JUDGE_GD, CHART_GD, BOT_GD, POD_GD, GAME_GD, TEST_RHYTHM_GD, SPLIT_GD):
+        for gd_path in (TRACK_GD, CLOCK_GD, JUDGE_GD, CHART_GD, BOT_GD, POD_GD, GAME_GD, QI_STAGE_GD, QI_DEMO_GD, QI_GAME_GD, TEST_RHYTHM_GD, SPLIT_GD):
             self.assertNotIn("as Array[", gd_path.read_text(encoding="utf-8"), f"Invalid Godot 4 typed array cast in {gd_path}")
 
         # RhythmClock supports real AudioStream playback sync + AudioServer latency compensation

@@ -72,6 +72,7 @@ var _pause_menu: PauseMenu = null
 ## Title phase looping demo state
 var _demo_char: PartyCharacter = null
 var _runner_demo: RunnerDemo = null
+var _qi_demo: CultivatingQiDemo = null
 var _demo_badge: Label = null
 var _demo_timer: float = 0.0
 var _demo_jumping: bool = false
@@ -362,7 +363,12 @@ func _enter_title_phase() -> void:
 	demo_v.add_child(demo_mount)
 
 	_demo_badge = Label.new()
-	_demo_badge.text = "Tap = Low  ·  Hold = High" if _uses_runner_demo() else "Wait for GO..."
+	if _uses_runner_demo():
+		_demo_badge.text = "Tap = Low  ·  Hold = High"
+	elif _uses_cultivating_qi_demo():
+		_demo_badge.text = "Breathe in... wait for the ring"
+	else:
+		_demo_badge.text = "Wait for GO..."
 	_demo_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_demo_badge.add_theme_font_override("font", FONT_BOLD)
 	_demo_badge.add_theme_font_size_override("font_size", 26)
@@ -375,6 +381,16 @@ func _enter_title_phase() -> void:
 		demo_mount.add_child(_runner_demo)
 		_runner_demo.setup_player(sample_p)
 		_runner_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
+			if _demo_badge != null and is_instance_valid(_demo_badge):
+				_demo_badge.text = txt
+				_demo_badge.add_theme_color_override("font_color", col)
+		)
+	elif _uses_cultivating_qi_demo():
+		_qi_demo = CultivatingQiDemo.new()
+		_qi_demo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		demo_mount.add_child(_qi_demo)
+		_qi_demo.setup_player(sample_p)
+		_qi_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
 			if _demo_badge != null and is_instance_valid(_demo_badge):
 				_demo_badge.text = txt
 				_demo_badge.add_theme_color_override("font_color", col)
@@ -1307,6 +1323,10 @@ func _uses_runner_demo() -> bool:
 	return _info != null and (_info.id.begins_with("runner") or _info.id == "hurdle_race")
 
 
+func _uses_cultivating_qi_demo() -> bool:
+	return _info != null and _info.id == "cultivating_qi"
+
+
 func _clear_ui() -> void:
 	if _ui_root == null:
 		return
@@ -1314,6 +1334,7 @@ func _clear_ui() -> void:
 		child.queue_free()
 	_demo_char = null
 	_runner_demo = null
+	_qi_demo = null
 	_demo_badge = null
 	_countdown_backdrop = null
 	_countdown_label = null
