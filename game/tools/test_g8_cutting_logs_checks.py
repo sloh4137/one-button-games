@@ -26,6 +26,7 @@ BOT_GD = RHYTHM_DIR / "shared" / "rhythm_bot.gd"
 CUTTING_DIR = RHYTHM_DIR / "cutting_logs"
 POD_GD = CUTTING_DIR / "cutting_logs_pod.gd"
 POD_TSCN = CUTTING_DIR / "cutting_logs_pod.tscn"
+LOGS_DEMO_GD = CUTTING_DIR / "cutting_logs_demo.gd"
 GAME_GD = CUTTING_DIR / "cutting_logs.gd"
 GAME_TSCN = CUTTING_DIR / "cutting_logs.tscn"
 INFO_TRES = CUTTING_DIR / "info.tres"
@@ -384,6 +385,7 @@ class TestG8IndividualScoringAndWiring(unittest.TestCase):
             BOT_GD,
             POD_GD,
             POD_TSCN,
+            LOGS_DEMO_GD,
             GAME_GD,
             GAME_TSCN,
             INFO_TRES,
@@ -520,6 +522,7 @@ class TestG8IndividualScoringAndWiring(unittest.TestCase):
         self.assertGreaterEqual(parse_gd_float(qi_game_src, "DEFAULT_ROUND_SECONDS"), 25.0)
         self.assertEqual(parse_gd_float(qi_game_src, "DEFAULT_TRAVEL_BEATS"), 4.0)
         shell_src = (GAME_DIR / "core" / "minigame_shell.gd").read_text(encoding="utf-8")
+        self.assertIn("CuttingLogsDemo", shell_src, "MinigameShell must mount CuttingLogsDemo on title screen")
         self.assertIn("CultivatingQiDemo", shell_src, "MinigameShell must mount CultivatingQiDemo on title screen")
         for sym in (
             "RhythmChart.generate_cultivating_qi_chart",
@@ -554,7 +557,7 @@ class TestG8IndividualScoringAndWiring(unittest.TestCase):
         self.assertNotIn("Sfx.play_note(", qi_stage_src, "Do not play per-player musical notes during Cultivating Qi gameplay")
 
         # Guard against invalid Godot 4 typed array casts (`as Array[...]`) across all G8 scripts
-        for gd_path in (TRACK_GD, CLOCK_GD, JUDGE_GD, CHART_GD, BOT_GD, POD_GD, GAME_GD, QI_STAGE_GD, QI_DEMO_GD, QI_GAME_GD, TEST_RHYTHM_GD, SPLIT_GD):
+        for gd_path in (TRACK_GD, CLOCK_GD, JUDGE_GD, CHART_GD, BOT_GD, POD_GD, LOGS_DEMO_GD, GAME_GD, QI_STAGE_GD, QI_DEMO_GD, QI_GAME_GD, TEST_RHYTHM_GD, SPLIT_GD):
             self.assertNotIn("as Array[", gd_path.read_text(encoding="utf-8"), f"Invalid Godot 4 typed array cast in {gd_path}")
 
         # RhythmClock supports real AudioStream playback sync + AudioServer latency compensation

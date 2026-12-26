@@ -28,6 +28,7 @@ This plan covers the **game** half of the project: the Godot 4.x project under `
 | Display | TV, players sitting fairly close |
 | Theme & story | **Wuxia training in a cultivation school** — 9-stage story sequence across Runner (complete!), Rhythm, Reaction, Flappy Sword Flying, 4-player Pod Arena Fighter (3 modes), and Pod Basketball |
 | Ready check layout | **Matches the mini-game's actual split-screen / sub-window layout** so where a player confirms "Ready" is the exact spot they occupy when the game starts |
+| Title screen preview | **Every mini-game must have its own live looping gameplay demo** (using real game visuals + a clear visual button-press cue showing *when* to tap, hold, or wait) mounted in `MinigameShell`'s How-to-Play screen |
 | Identity | Random color per player, hat per pod (the whole pod changes together), host can rearrange both |
 | Joining | Only players who press their button join. Games that need full pods only include pods where all 4 players joined |
 | Scoring | One running scoreboard after each mini-game. Mario Kart-style: the points pool grows with the player count, and 1st gets a clear bonus over 2nd |
@@ -405,7 +406,7 @@ func bot_think(pid: int, delta: float) -> void                   # optional smar
 
 ### 4c. The shell (every game gets these for free)
 `minigame_shell.tscn` wraps every game in the same sequence:
-1. **Title card + how-to-play:** big text plus a looping demo (a bot playing).
+1. **Title card + how-to-play + live gameplay demo:** big text plus a **required mini-game-specific live looping demo** (e.g. `RunnerDemo`, `CuttingLogsDemo`, `CultivatingQiDemo`, and matching live demos for all future mini-games) showing the real visual mechanics alongside an explicit button-press indicator (`TAP!`, `HOLD!`, `WAIT`) so players immediately grasp when to press before Ready Check begins.
 2. **Ready check (layout-matched):** `MinigameShell` mounts the mini-game's actual **split-screen / pod sub-window / stage layout** during the Ready Check so every active player confirms "Ready" right inside the **exact cell, row, or lane** where they will play when the countdown finishes. Tapping your button makes your character hop and lights up your slot's "READY!" badge in place; once everyone taps (or the host force-starts), the ready overlay transitions straight into the countdown with zero screen rearrangement.
 3. **Countdown:** 3-2-1-GO with beeps directly over the live game layout.
 4. **The game.**
@@ -770,7 +771,7 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
 - **Joining & Ready Check parity:** slots that never press never appear anywhere. Full-pod games (Arena Fighter variants, Basketball) include only full pods (or configured bot fill-ins), and spectators get 0 points. During Ready Check, every player's confirmation badge appears in the exact split-screen cell/row/lane they occupy during gameplay.
 - **Identity rules:** pod-mates never share a color; pods never share a hat, after random assignment and after any host edit.
 - **Scoring:** automated checks for the points table, ties, teams and sit-outs.
-- **Placeholder discipline:** during G8–G15, every visual asset resolves to a clearly labeled placeholder file in `game/art/` listed in `ART.md`; after G16, zero `"PLACEHOLDER"` assets or draft descriptions remain anywhere in the build.
+- **Placeholder & live-demo discipline:** during G8–G15, every visual asset resolves to a clearly labeled placeholder file in `game/art/` listed in `ART.md`, and **every mini-game ships with its own live looping gameplay demo** wired into `MinigameShell` showing the real gameplay loop and button-press timing; after G16, zero `"PLACEHOLDER"` assets or draft descriptions remain anywhere in the build.
 - **Hardware parity:** all mini-games play identically with keyboard, bots, `--fake 8` and real pods. Pulling power on a pod mid-game releases its buttons within 250 ms, and the game carries on.
 - **Host controller:** turning the Bluetooth gamepad off mid-game pauses the game; turning it back on resumes control.
 - **Scale:** each game is tested at its minimum player count, at 20, and at 32 (bots fill the gap), and pod games at 2, 5, and 8 pods.
