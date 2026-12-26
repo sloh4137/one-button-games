@@ -51,7 +51,9 @@ class LayoutSpec extends RefCounted:
 
 class CellEntry extends RefCounted:
 	var pid: int = -1
+	var pod_id: int = 0
 	var player: Player = null
+	var pod_players: Array[Player] = []
 	var cell_index: int = 0
 	var root_panel: PanelContainer = null
 	var border_style: StyleBoxFlat = null
@@ -72,8 +74,15 @@ class CellEntry extends RefCounted:
 
 class LeftoverCard extends RefCounted:
 	var panel: PanelContainer = null
+	var art_rect: TextureRect = null
+	var text_center: CenterContainer = null
 	var title_label: Label = null
 	var body_label: Label = null
+
+
+## Cache of tight-cropped AtlasTextures (hat Texture2D instance_id -> AtlasTexture)
+## so hat icons fill and center cleanly inside their square badge area.
+static var _cropped_hat_cache: Dictionary = {}
 
 
 signal layout_updated(spec: LayoutSpec)
@@ -103,11 +112,20 @@ var _shared_world_2d: World2D = null
 var _bg_rect: ColorRect = null
 var _cells_layer: Control = null
 
-## pid -> CellEntry
+## pid -> CellEntry (standard per-player mode)
 var _cells: Dictionary = {}
+## Pod sub-window mode (one SubViewport per active pod, e.g. Cutting Logs)
+var _pod_mode: bool = false
+var _pod_groups: Array[Dictionary] = []
+## pod_id -> CellEntry
+var _pod_cells: Dictionary = {}
+## pid -> pod_id
+var _pid_to_pod: Dictionary = {}
 var _leftover_cards: Array[LeftoverCard] = []
 var _leftover_title: String = "ONE-BUTTON PARTY"
 var _leftover_lines: PackedStringArray = PackedStringArray()
+var _leftover_texture: Texture2D = null
+var _center_leftover: bool = false
 var _last_window_scale: float = -1.0
 var _last_size: Vector2 = Vector2.ZERO
 
@@ -146,12 +164,43 @@ static func order_players_by_pod(players: Array[Player]) -> Array[Player]:
 	return out
 
 
+## Groups active players by pod (ascending pod_id; members sorted by button_index).
+## Returns Array of { "pod_id": int, "hat_id": String, "players": Array[Player] }.
+static func group_players_by_pod(players: Array[Player]) -> Array[Dictionary]:
+	var sorted: Array[Player] = order_players_by_pod(players)
+	var by_pod: Dictionary = {}
+	var pod_order: Array[int] = []
+	for p: Player in sorted:
+		var pid_key: int = p.pod_id
+		if not by_pod.has(pid_key):
+			var arr: Array[Player] = []
+			by_pod[pid_key] = arr
+			pod_order.append(pid_key)
+		(by_pod[pid_key] as Array).append(p)
+
+	var groups: Array[Dictionary] = []
+	for pod_id: int in pod_order:
+		var members: Array[Player] = []
+		members.assign(by_pod[pod_id] as Array)
+		var hat_id: String = members[0].hat_id if not members.is_empty() else ""
+		groups.append({
+			"pod_id": pod_id,
+			"hat_id": hat_id,
+			"players": members,
+		})
+	return groups
+
+
 ## Computes grid columns, rows, cell size, origin, and ordered cell Rect2s for
 ## `player_count` players in `area_size` (default 1920x1080 layout units).
+## When `p_center_leftover` is true (used by pod sub-windows), leftover cell(s)
+## are placed in the geometric middle of the grid (e.g. cell (1,1) of 3x3 for 8 pods)
+## and appended at the end of `cell_rects` after the active cell rects.
 static func compute_layout(
 	player_count: int,
 	p_strategy: Strategy,
 	area_size: Vector2 = Vector2(1920.0, 1080.0),
+	p_center_leftover: bool = false,
 ) -> LayoutSpec:
 	var spec: LayoutSpec = LayoutSpec.new()
 	spec.strategy = p_strategy
@@ -192,12 +241,59 @@ static func compute_layout(
 				spec.cell_rects.append(Rect2(pos, spec.cell_size))
 	else:
 		# Row-major order reads left-to-right across the grid.
+		var raw_rects: Array[Rect2] = []
 		for r: int in range(spec.rows):
 			for c: int in range(spec.cols):
 				var pos: Vector2 = spec.origin + Vector2(float(c) * spec.cell_size.x, float(r) * spec.cell_size.y)
-				spec.cell_rects.append(Rect2(pos, spec.cell_size))
+				raw_rects.append(Rect2(pos, spec.cell_size))
+
+		if p_center_leftover and spec.leftover_cells > 0:
+			var leftover_indices: Array[int] = _pick_center_leftover_indices(spec.rows, spec.cols, spec.leftover_cells)
+			var leftover_set: Dictionary = {}
+			for idx: int in leftover_indices:
+				leftover_set[idx] = true
+			for i: int in range(raw_rects.size()):
+				if not leftover_set.has(i):
+					spec.cell_rects.append(raw_rects[i])
+			for idx: int in leftover_indices:
+				spec.cell_rects.append(raw_rects[idx])
+		else:
+			spec.cell_rects = raw_rects
 
 	return spec
+
+
+## Chooses `count` grid cell indices (row-major) closest to the geometric center
+## of a `rows x cols` grid (e.g. index 4 = (1,1) for a 3x3 grid with 1 leftover).
+static func _pick_center_leftover_indices(rows: int, cols: int, count: int) -> Array[int]:
+	var center_r: float = float(rows - 1) * 0.5
+	var center_c: float = float(cols - 1) * 0.5
+	var candidates: Array[Dictionary] = []
+	for r: int in range(rows):
+		for c: int in range(cols):
+			var dr: float = float(r) - center_r
+			var dc: float = float(c) - center_c
+			candidates.append({
+				"idx": r * cols + c,
+				"dist2": dr * dr + dc * dc,
+				"r": r,
+				"c": c,
+			})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da: float = float(a["dist2"])
+		var db: float = float(b["dist2"])
+		if not is_equal_approx(da, db):
+			return da < db
+		# Prefer lower-center then right-center on exact ties (e.g. 3x2 -> (1,1))
+		if int(a["r"]) != int(b["r"]):
+			return int(a["r"]) > int(b["r"])
+		return int(a["c"]) > int(b["c"])
+	)
+	var out: Array[int] = []
+	for i: int in range(mini(count, candidates.size())):
+		out.append(int(candidates[i]["idx"]))
+	out.sort()
+	return out
 
 
 ## Computes real SubViewport pixel size and Camera2D zoom for a lane cell.
@@ -248,6 +344,8 @@ func setup_split_screen(
 	_ensure_containers()
 	clear_cells()
 
+	_pod_mode = false
+	_center_leftover = false
 	strategy = p_strategy
 	_lane_scene = lane_scene
 	shared_world = p_shared_world
@@ -279,6 +377,59 @@ func setup_split_screen(
 	layout_updated.emit(current_spec)
 
 
+## Builds one GRID sub-window per active pod (game-plan Section 5a & 6b).
+## Inside each pod sub-window, `pod_scene` manages the individual lanes for all
+## joined players in that pod (works for partial 1-3 player pods as well as full pods).
+## Leftover empty space is placed in the center of the grid by default so art can sit there.
+func setup_pod_split_screen(
+	players: Array[Player],
+	pod_scene: PackedScene,
+	p_lane_height: float = 450.0,
+	p_shared_world: bool = false,
+	p_center_leftover: bool = true,
+) -> void:
+	_ensure_containers()
+	clear_cells()
+
+	_pod_mode = true
+	_center_leftover = p_center_leftover
+	strategy = Strategy.GRID
+	_lane_scene = pod_scene
+	shared_world = p_shared_world
+	lane_height_override = p_lane_height
+	ordered_players = order_players_by_pod(players)
+	_pod_groups = group_players_by_pod(ordered_players)
+
+	var area: Vector2 = _effective_area_size()
+	current_spec = compute_layout(_pod_groups.size(), Strategy.GRID, area, _center_leftover)
+
+	if shared_world:
+		_shared_world_2d = World2D.new()
+	else:
+		_shared_world_2d = null
+
+	for i: int in range(_pod_groups.size()):
+		var group: Dictionary = _pod_groups[i]
+		var pod_id: int = int(group["pod_id"])
+		var entry: CellEntry = _create_pod_cell(group, i)
+		_pod_cells[pod_id] = entry
+		var members: Array[Player] = []
+		members.assign(group["players"] as Array)
+		for p: Player in members:
+			_pid_to_pod[p.pid] = pod_id
+		_cells_layer.add_child(entry.root_panel)
+
+	for j: int in range(current_spec.leftover_cells):
+		var card: LeftoverCard = _create_leftover_card()
+		_leftover_cards.append(card)
+		_cells_layer.add_child(card.panel)
+
+	_apply_layout_rects()
+	_refresh_viewport_sizes()
+	_refresh_leftover_cards()
+	layout_updated.emit(current_spec)
+
+
 ## Switches layout strategy (ROWS <-> GRID) while keeping existing lanes alive.
 func set_strategy(p_strategy: Strategy) -> void:
 	if strategy == p_strategy and current_spec != null:
@@ -291,6 +442,10 @@ func set_strategy(p_strategy: Strategy) -> void:
 
 func clear_cells() -> void:
 	_cells.clear()
+	_pod_mode = false
+	_pod_groups.clear()
+	_pod_cells.clear()
+	_pid_to_pod.clear()
 	_leftover_cards.clear()
 	_shared_world_2d = null
 	if _cells_layer != null:
@@ -299,8 +454,29 @@ func clear_cells() -> void:
 
 
 func get_lane(pid: int) -> Node:
+	if _pod_mode:
+		var pod_id: int = int(_pid_to_pod.get(pid, -999))
+		return get_pod_node(pod_id)
 	var entry: CellEntry = _cells.get(pid, null) as CellEntry
 	return entry.lane_node if entry != null else null
+
+
+func get_pod_node(pod_id: int) -> Node:
+	var entry: CellEntry = _pod_cells.get(pod_id, null) as CellEntry
+	return entry.lane_node if entry != null else null
+
+
+func get_all_pod_nodes() -> Dictionary:
+	var out: Dictionary = {}
+	for pod_var: Variant in _pod_cells.keys():
+		var entry: CellEntry = _pod_cells[pod_var] as CellEntry
+		if entry != null and entry.lane_node != null:
+			out[int(pod_var)] = entry.lane_node
+	return out
+
+
+func get_pod_groups() -> Array[Dictionary]:
+	return _pod_groups.duplicate()
 
 
 func get_all_lanes() -> Dictionary:
@@ -318,18 +494,33 @@ func get_authored_lane_height() -> float:
 	return DEFAULT_ROW_LANE_HEIGHT if strategy == Strategy.ROWS else DEFAULT_GRID_LANE_HEIGHT
 
 
-## Returns the screen-space rect (1920x1080 layout coords) of player `pid`'s lane display.
-func get_cell_screen_rect(pid: int) -> Rect2:
-	var entry: CellEntry = _cells.get(pid, null) as CellEntry
+func _entry_for_pid(pid: int) -> CellEntry:
+	if _pod_mode:
+		if not _pid_to_pod.has(pid):
+			return null
+		return _pod_cells.get(int(_pid_to_pod[pid]), null) as CellEntry
+	return _cells.get(pid, null) as CellEntry
+
+
+func _rect_for_entry(entry: CellEntry) -> Rect2:
 	if entry == null:
 		return Rect2()
 	if entry.texture_rect != null and entry.texture_rect.size.x > 1.0 and entry.texture_rect.size.y > 1.0:
 		return entry.texture_rect.get_global_rect()
 	if entry.root_panel != null and entry.root_panel.size.x > 1.0 and entry.root_panel.size.y > 1.0:
-		var bw: float = 3.0 if ordered_players.size() > 16 else 4.0
+		var bw: float = float(_cell_border_width())
 		var pr: Rect2 = entry.root_panel.get_global_rect()
 		return Rect2(pr.position + Vector2(bw, bw), Vector2(maxf(1.0, pr.size.x - bw * 2.0), maxf(1.0, pr.size.y - bw * 2.0)))
 	return Rect2()
+
+
+## Returns the screen-space rect (1920x1080 layout coords) of player `pid`'s lane/pod display.
+func get_cell_screen_rect(pid: int) -> Rect2:
+	return _rect_for_entry(_entry_for_pid(pid))
+
+
+func get_pod_cell_screen_rect(pod_id: int) -> Rect2:
+	return _rect_for_entry(_pod_cells.get(pod_id, null) as CellEntry)
 
 
 ## Returns layout pixels per authored world unit inside player `pid`'s cell.
@@ -340,12 +531,28 @@ func get_world_scale_to_screen(pid: int) -> float:
 	return cell_rect.size.y / maxf(1.0, get_authored_lane_height())
 
 
-## Maps a 2D world coordinate inside player `pid`'s lane to root screen layout coordinates.
+func get_pod_world_scale_to_screen(pod_id: int) -> float:
+	var cell_rect: Rect2 = get_pod_cell_screen_rect(pod_id)
+	if cell_rect.size.y <= 0.0:
+		return 1.0
+	return cell_rect.size.y / maxf(1.0, get_authored_lane_height())
+
+
+## Maps a 2D world coordinate inside player `pid`'s cell to root screen layout coordinates.
 func world_to_screen(pid: int, world_pos: Vector2) -> Vector2:
-	var entry: CellEntry = _cells.get(pid, null) as CellEntry
+	var entry: CellEntry = _entry_for_pid(pid)
 	if entry == null:
 		return Vector2.ZERO
-	var cell_rect: Rect2 = get_cell_screen_rect(pid)
+	var cell_rect: Rect2 = _rect_for_entry(entry)
+	var cam_center: Vector2 = entry.camera.get_screen_center_position() if entry.camera != null else Vector2.ZERO
+	return map_world_point_to_cell_screen(world_pos, cam_center, cell_rect, get_authored_lane_height())
+
+
+func pod_world_to_screen(pod_id: int, world_pos: Vector2) -> Vector2:
+	var entry: CellEntry = _pod_cells.get(pod_id, null) as CellEntry
+	if entry == null:
+		return Vector2.ZERO
+	var cell_rect: Rect2 = _rect_for_entry(entry)
 	var cam_center: Vector2 = entry.camera.get_screen_center_position() if entry.camera != null else Vector2.ZERO
 	return map_world_point_to_cell_screen(world_pos, cam_center, cell_rect, get_authored_lane_height())
 
@@ -401,6 +608,12 @@ func set_leftover_info(title_text: String, lines: PackedStringArray = PackedStri
 	_refresh_leftover_cards()
 
 
+## Sets an artwork texture to fill any leftover/center cell(s) (pass null to show text instead).
+func set_leftover_texture(tex: Texture2D) -> void:
+	_leftover_texture = tex
+	_refresh_leftover_cards()
+
+
 ## Returns runtime layout & 4K pixel metrics for benchmarking and automated tests.
 func get_metrics() -> Dictionary:
 	var ws: float = get_window_pixel_scale()
@@ -408,10 +621,11 @@ func get_metrics() -> Dictionary:
 	var inner_sz: Vector2 = _inner_viewport_layout_size(cell_sz)
 	var calc: Dictionary = compute_viewport_and_camera(inner_sz, ws, resolution_scale, get_authored_lane_height())
 	var px_sz: Vector2i = calc["pixel_size"] as Vector2i
-	var count: int = _cells.size()
+	var count: int = _pod_cells.size() if _pod_mode else _cells.size()
 	return {
-		"strategy": "ROWS" if strategy == Strategy.ROWS else "GRID",
-		"player_count": count,
+		"strategy": "POD_GRID" if _pod_mode else ("ROWS" if strategy == Strategy.ROWS else "GRID"),
+		"player_count": ordered_players.size() if _pod_mode else count,
+		"cell_count": count,
 		"cols": current_spec.cols if current_spec != null else 0,
 		"rows": current_spec.rows if current_spec != null else 0,
 		"leftover_cells": current_spec.leftover_cells if current_spec != null else 0,
@@ -542,11 +756,11 @@ func _create_player_cell(p: Player, index: int) -> CellEntry:
 	bh.add_child(dot)
 
 	entry.hat_icon = TextureRect.new()
-	var hat_sz: float = 22.0 if compact else 28.0
+	var hat_sz: float = 24.0 if compact else 30.0
 	entry.hat_icon.custom_minimum_size = Vector2(hat_sz, hat_sz)
 	entry.hat_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	entry.hat_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	entry.hat_icon.texture = Players.get_hat_texture(p.hat_id) if Players != null else null
+	entry.hat_icon.texture = _get_centered_hat_texture(Players.get_hat_texture(p.hat_id) if Players != null else null)
 	entry.hat_icon.visible = entry.hat_icon.texture != null
 	bh.add_child(entry.hat_icon)
 
@@ -593,6 +807,153 @@ func _create_player_cell(p: Player, index: int) -> CellEntry:
 	return entry
 
 
+func _create_pod_cell(group: Dictionary, index: int) -> CellEntry:
+	var pod_id: int = int(group["pod_id"])
+	var hat_id: String = String(group.get("hat_id", ""))
+	var members: Array[Player] = []
+	members.assign(group["players"] as Array)
+
+	var entry: CellEntry = CellEntry.new()
+	entry.pod_id = pod_id
+	entry.pod_players = members.duplicate()
+	entry.cell_index = index
+
+	var border_w: int = _cell_border_width()
+	entry.border_style = StyleBoxFlat.new()
+	entry.border_style.bg_color = Color(0.10, 0.11, 0.14, 1.0)
+	entry.border_style.border_color = Color(0.36, 0.40, 0.48, 1.0)
+	entry.border_style.set_border_width_all(border_w)
+	entry.border_style.set_corner_radius_all(8)
+	entry.border_style.content_margin_left = border_w
+	entry.border_style.content_margin_right = border_w
+	entry.border_style.content_margin_top = border_w
+	entry.border_style.content_margin_bottom = border_w
+
+	entry.root_panel = PanelContainer.new()
+	entry.root_panel.name = "PodCell_%d" % pod_id
+	entry.root_panel.clip_contents = true
+	entry.root_panel.add_theme_stylebox_override("panel", entry.border_style)
+
+	entry.viewport_holder = Control.new()
+	entry.viewport_holder.name = "ViewportHolder"
+	entry.viewport_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	entry.viewport_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	entry.viewport_holder.clip_contents = true
+	entry.root_panel.add_child(entry.viewport_holder)
+
+	entry.sub_viewport = SubViewport.new()
+	entry.sub_viewport.name = "PodViewport"
+	entry.sub_viewport.disable_3d = true
+	entry.sub_viewport.transparent_bg = false
+	if shared_world and _shared_world_2d != null:
+		entry.sub_viewport.world_2d = _shared_world_2d
+	else:
+		entry.sub_viewport.world_2d = World2D.new()
+	entry.sub_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	entry.sub_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	entry.viewport_holder.add_child(entry.sub_viewport)
+
+	entry.texture_rect = TextureRect.new()
+	entry.texture_rect.name = "PodDisplay"
+	entry.texture_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	entry.texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	entry.texture_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	entry.texture_rect.texture = entry.sub_viewport.get_texture()
+	entry.texture_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	entry.viewport_holder.add_child(entry.texture_rect)
+
+	if _lane_scene != null:
+		var pod_node: Node = _lane_scene.instantiate()
+		entry.lane_node = pod_node
+		entry.sub_viewport.add_child(pod_node)
+		entry.camera = _find_or_create_camera(pod_node, entry.sub_viewport)
+		if pod_node.has_method("setup_pod"):
+			var inner_sz: Vector2 = _inner_viewport_layout_size(current_spec.cell_size)
+			var calc: Dictionary = compute_viewport_and_camera(inner_sz, get_window_pixel_scale(), resolution_scale, get_authored_lane_height())
+			var vis_w: float = (calc["visible_world_size"] as Vector2).x
+			pod_node.call("setup_pod", pod_id, members, get_authored_lane_height(), vis_w)
+
+	# Prominent square Pod Hat badge anchored top-left with the hat tightly cropped & centered
+	var compact: bool = _pod_groups.size() > 4
+	var box_side: float = 48.0 if compact else 60.0
+	var pad_px: int = 4 if compact else 5
+	entry.badge_style = StyleBoxFlat.new()
+	entry.badge_style.bg_color = BADGE_BG
+	entry.badge_style.border_color = INK_DARK
+	entry.badge_style.set_border_width_all(2)
+	entry.badge_style.set_corner_radius_all(10)
+	entry.badge_style.content_margin_left = pad_px
+	entry.badge_style.content_margin_right = pad_px
+	entry.badge_style.content_margin_top = pad_px
+	entry.badge_style.content_margin_bottom = pad_px
+
+	entry.badge_panel = PanelContainer.new()
+	entry.badge_panel.name = "PodBadge"
+	entry.badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	entry.badge_panel.position = Vector2(6.0, 5.0)
+	entry.badge_panel.custom_minimum_size = Vector2(box_side, box_side)
+	entry.badge_panel.size = Vector2(box_side, box_side)
+	entry.badge_panel.add_theme_stylebox_override("panel", entry.badge_style)
+	entry.viewport_holder.add_child(entry.badge_panel)
+
+	var hat_center: CenterContainer = CenterContainer.new()
+	hat_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hat_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hat_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	entry.badge_panel.add_child(hat_center)
+
+	var raw_hat: Texture2D = Players.get_hat_texture(hat_id) if (Players != null and hat_id != "") else null
+	var cropped_hat: Texture2D = _get_centered_hat_texture(raw_hat)
+	var hat_sz: float = box_side - float(pad_px * 2 + 4)
+
+	entry.hat_icon = TextureRect.new()
+	entry.hat_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	entry.hat_icon.custom_minimum_size = Vector2(hat_sz, hat_sz)
+	entry.hat_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	entry.hat_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	entry.hat_icon.texture = cropped_hat
+	entry.hat_icon.visible = cropped_hat != null
+	hat_center.add_child(entry.hat_icon)
+
+	if cropped_hat == null:
+		entry.num_label = Label.new()
+		entry.num_label.text = "P%d" % pod_id if pod_id > 0 else "H"
+		entry.num_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		entry.num_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		entry.num_label.add_theme_font_override("font", FONT_BOLD)
+		entry.num_label.add_theme_font_size_override("font_size", 18 if compact else 22)
+		entry.num_label.add_theme_color_override("font_color", INK_DARK)
+		hat_center.add_child(entry.num_label)
+
+	return entry
+
+
+## Crops transparent margins from a 256x256 hat texture into a cached AtlasTexture
+## so every hat fills its square badge nicely and sits mathematically centered.
+static func _get_centered_hat_texture(tex: Texture2D) -> Texture2D:
+	if tex == null:
+		return null
+	var key: int = tex.get_instance_id()
+	if _cropped_hat_cache.has(key):
+		return _cropped_hat_cache[key] as Texture2D
+	var img: Image = tex.get_image()
+	if img == null or img.is_empty():
+		return tex
+	var used: Rect2i = img.get_used_rect()
+	if used.size.x <= 0 or used.size.y <= 0:
+		return tex
+	var margin: int = 4
+	var x0: int = maxi(0, used.position.x - margin)
+	var y0: int = maxi(0, used.position.y - margin)
+	var x1: int = mini(img.get_width(), used.end.x + margin)
+	var y1: int = mini(img.get_height(), used.end.y + margin)
+	var atlas: AtlasTexture = AtlasTexture.new()
+	atlas.atlas = tex
+	atlas.region = Rect2(float(x0), float(y0), float(x1 - x0), float(y1 - y0))
+	_cropped_hat_cache[key] = atlas
+	return atlas
+
+
 func _create_leftover_card() -> LeftoverCard:
 	var card: LeftoverCard = LeftoverCard.new()
 	var st: StyleBoxFlat = StyleBoxFlat.new()
@@ -600,23 +961,33 @@ func _create_leftover_card() -> LeftoverCard:
 	st.border_color = LEFTOVER_BORDER
 	st.set_border_width_all(2)
 	st.set_corner_radius_all(6)
-	st.content_margin_left = 14
-	st.content_margin_right = 14
-	st.content_margin_top = 10
-	st.content_margin_bottom = 10
+	st.content_margin_left = 8
+	st.content_margin_right = 8
+	st.content_margin_top = 8
+	st.content_margin_bottom = 8
 
 	card.panel = PanelContainer.new()
 	card.panel.name = "LeftoverCell"
 	card.panel.clip_contents = true
 	card.panel.add_theme_stylebox_override("panel", st)
 
-	var cc: CenterContainer = CenterContainer.new()
-	card.panel.add_child(cc)
+	card.art_rect = TextureRect.new()
+	card.art_rect.name = "LeftoverArt"
+	card.art_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.art_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card.art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card.art_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.art_rect.visible = false
+	card.panel.add_child(card.art_rect)
+
+	card.text_center = CenterContainer.new()
+	card.panel.add_child(card.text_center)
 
 	var v: VBoxContainer = VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 4)
-	cc.add_child(v)
+	card.text_center.add_child(v)
 
 	card.title_label = Label.new()
 	card.title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -637,13 +1008,25 @@ func _create_leftover_card() -> LeftoverCard:
 func _refresh_leftover_cards() -> void:
 	var body_txt: String = "\n".join(_leftover_lines)
 	if body_txt == "":
-		var alive: int = 0
-		for entry_var: Variant in _cells.values():
-			if not (entry_var as CellEntry).is_eliminated:
-				alive += 1
-		body_txt = "%d / %d Active  ·  %s" % [alive, _cells.size(), "ROWS" if strategy == Strategy.ROWS else "GRID"]
+		if _pod_mode:
+			body_txt = "%d Pod%s · %d Player%s" % [
+				_pod_groups.size(), "" if _pod_groups.size() == 1 else "s",
+				ordered_players.size(), "" if ordered_players.size() == 1 else "s",
+			]
+		else:
+			var alive: int = 0
+			for entry_var: Variant in _cells.values():
+				if not (entry_var as CellEntry).is_eliminated:
+					alive += 1
+			body_txt = "%d / %d Active  ·  %s" % [alive, _cells.size(), "ROWS" if strategy == Strategy.ROWS else "GRID"]
 
+	var has_art: bool = _leftover_texture != null
 	for card: LeftoverCard in _leftover_cards:
+		if card.art_rect != null:
+			card.art_rect.texture = _leftover_texture
+			card.art_rect.visible = has_art
+		if card.text_center != null:
+			card.text_center.visible = not has_art
 		if card.title_label != null:
 			card.title_label.text = _leftover_title
 		if card.body_label != null:
@@ -689,8 +1072,14 @@ func _effective_area_size() -> Vector2:
 	return Vector2(1920.0, 1080.0)
 
 
+func _cell_border_width() -> int:
+	if _pod_mode:
+		return 3 if _pod_groups.size() > 4 else 4
+	return 3 if ordered_players.size() > 16 else 4
+
+
 func _inner_viewport_layout_size(cell_sz: Vector2) -> Vector2:
-	var border_w: float = 3.0 if ordered_players.size() > 16 else 4.0
+	var border_w: float = float(_cell_border_width())
 	var pad: float = cell_gap + border_w * 2.0
 	return Vector2(maxf(16.0, cell_sz.x - pad), maxf(16.0, cell_sz.y - pad))
 
@@ -700,20 +1089,31 @@ func _apply_layout_rects() -> void:
 		return
 	var area: Vector2 = _effective_area_size()
 	_last_size = area
-	current_spec = compute_layout(ordered_players.size(), strategy, area)
+	var active_count: int = _pod_groups.size() if _pod_mode else ordered_players.size()
+	current_spec = compute_layout(active_count, strategy, area, _center_leftover)
 
 	var half_gap: float = cell_gap * 0.5
-	for i: int in range(ordered_players.size()):
-		var pid: int = ordered_players[i].pid
-		var entry: CellEntry = _cells.get(pid, null) as CellEntry
-		if entry == null or i >= current_spec.cell_rects.size():
-			continue
-		var r: Rect2 = current_spec.cell_rects[i].grow(-half_gap)
-		entry.root_panel.position = r.position
-		entry.root_panel.size = Vector2(maxf(16.0, r.size.x), maxf(16.0, r.size.y))
+	if _pod_mode:
+		for i: int in range(_pod_groups.size()):
+			var pod_id: int = int(_pod_groups[i]["pod_id"])
+			var entry: CellEntry = _pod_cells.get(pod_id, null) as CellEntry
+			if entry == null or i >= current_spec.cell_rects.size():
+				continue
+			var r: Rect2 = current_spec.cell_rects[i].grow(-half_gap)
+			entry.root_panel.position = r.position
+			entry.root_panel.size = Vector2(maxf(16.0, r.size.x), maxf(16.0, r.size.y))
+	else:
+		for i: int in range(ordered_players.size()):
+			var pid: int = ordered_players[i].pid
+			var entry: CellEntry = _cells.get(pid, null) as CellEntry
+			if entry == null or i >= current_spec.cell_rects.size():
+				continue
+			var r: Rect2 = current_spec.cell_rects[i].grow(-half_gap)
+			entry.root_panel.position = r.position
+			entry.root_panel.size = Vector2(maxf(16.0, r.size.x), maxf(16.0, r.size.y))
 
 	for j: int in range(_leftover_cards.size()):
-		var rect_idx: int = ordered_players.size() + j
+		var rect_idx: int = active_count + j
 		if rect_idx >= current_spec.cell_rects.size():
 			break
 		var r: Rect2 = current_spec.cell_rects[rect_idx].grow(-half_gap)
@@ -734,7 +1134,8 @@ func _refresh_viewport_sizes() -> void:
 	var cam_zoom: Vector2 = calc["zoom"] as Vector2
 	var vis_world: Vector2 = calc["visible_world_size"] as Vector2
 
-	for entry_var: Variant in _cells.values():
+	var active_entries: Array = _pod_cells.values() if _pod_mode else _cells.values()
+	for entry_var: Variant in active_entries:
 		var entry: CellEntry = entry_var as CellEntry
 		if entry == null or entry.sub_viewport == null:
 			continue
@@ -742,8 +1143,11 @@ func _refresh_viewport_sizes() -> void:
 			entry.sub_viewport.size = px_size
 		if entry.camera != null:
 			entry.camera.zoom = cam_zoom
-		if entry.lane_node != null and entry.lane_node.has_method("on_lane_viewport_resized"):
-			entry.lane_node.call("on_lane_viewport_resized", vis_world.x, vis_world.y)
+		if entry.lane_node != null:
+			if entry.lane_node.has_method("on_pod_viewport_resized"):
+				entry.lane_node.call("on_pod_viewport_resized", vis_world.x, vis_world.y)
+			elif entry.lane_node.has_method("on_lane_viewport_resized"):
+				entry.lane_node.call("on_lane_viewport_resized", vis_world.x, vis_world.y)
 
 
 func _on_resized() -> void:

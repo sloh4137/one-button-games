@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bv36vxxb2bapf"]
 
 [ext_resource type="Script" uid="uid://7phj6g7fypim" path="res://core/character.gd" id="1_script"]
-[ext_resource type="SpriteFrames" path="res://art/characters/blob/blob_body.tres" id="2_body"]
+[ext_resource type="SpriteFrames" uid="uid://dutqx7s0rjma2" path="res://art/characters/blob/blob_body.tres" id="2_body"]
 [ext_resource type="SpriteFrames" path="res://art/characters/blob/blob_face.tres" id="3_face"]
 
 [node name="Character" type="Node2D" unique_id=2077370303]
@@ -26,9 +26,10 @@ sprite_frames = ExtResource("2_body")
 animation = &"idle"
 offset = Vector2(0, -208)
 
-[node name="FaceSprite" type="AnimatedSprite2D" parent="Visual"]
+[node name="FaceSprite" type="AnimatedSprite2D" parent="Visual" unique_id=793987300]
 visible = false
 sprite_frames = ExtResource("3_face")
+animation = &"fall"
 offset = Vector2(0, -208)
 
 [node name="HatAnchor" type="Marker2D" parent="Visual" unique_id=1309378161]

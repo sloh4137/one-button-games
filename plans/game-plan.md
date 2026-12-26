@@ -28,6 +28,7 @@ This plan covers the **game** half of the project: the Godot 4.x project under `
 | Display | TV, players sitting fairly close |
 | Theme & story | **Wuxia training in a cultivation school** — 9-stage story sequence across Runner (complete!), Rhythm, Reaction, Flappy Sword Flying, 4-player Pod Arena Fighter (3 modes), and Pod Basketball |
 | Ready check layout | **Matches the mini-game's actual split-screen / sub-window layout** so where a player confirms "Ready" is the exact spot they occupy when the game starts |
+| Title screen preview | **Every mini-game must have its own live looping gameplay demo** (using real game visuals + a clear visual button-press cue showing *when* to tap, hold, or wait) mounted in `MinigameShell`'s How-to-Play screen |
 | Identity | Random color per player, hat per pod (the whole pod changes together), host can rearrange both |
 | Joining | Only players who press their button join. Games that need full pods only include pods where all 4 players joined |
 | Scoring | One running scoreboard after each mini-game. Mario Kart-style: the points pool grows with the player count, and 1st gets a clear bonus over 2nd |
@@ -405,7 +406,7 @@ func bot_think(pid: int, delta: float) -> void                   # optional smar
 
 ### 4c. The shell (every game gets these for free)
 `minigame_shell.tscn` wraps every game in the same sequence:
-1. **Title card + how-to-play:** big text plus a looping demo (a bot playing).
+1. **Title card + how-to-play + live gameplay demo:** big text plus a **required mini-game-specific live looping demo** (e.g. `RunnerDemo`, `CuttingLogsDemo`, `CultivatingQiDemo`, and matching live demos for all future mini-games) showing the real visual mechanics alongside an explicit button-press indicator (`TAP!`, `HOLD!`, `WAIT`) so players immediately grasp when to press before Ready Check begins.
 2. **Ready check (layout-matched):** `MinigameShell` mounts the mini-game's actual **split-screen / pod sub-window / stage layout** during the Ready Check so every active player confirms "Ready" right inside the **exact cell, row, or lane** where they will play when the countdown finishes. Tapping your button makes your character hop and lights up your slot's "READY!" badge in place; once everyone taps (or the host force-starts), the ready overlay transitions straight into the countdown with zero screen rearrangement.
 3. **Countdown:** 3-2-1-GO with beeps directly over the live game layout.
 4. **The game.**
@@ -542,11 +543,11 @@ Both rhythm games share a common beat clock, note chart format, hit-window gradi
 - **Layout (decided):** `SplitScreen` with **one sub-window per pod** (e.g. `GRID` of up to 8 pod sub-windows). Inside each pod's sub-window, **each joined player in that pod owns their own individual lane** (up to 4 lanes per pod sub-window) to keep visuals clean and easy to follow at up to 32 players.
 - **Scoring & bomb rule (decided):** **score-based** over the round with **individual points** per player (not elimination). Slicing logs on the beat earns points; **hitting a bomb deducts 1 point**. Sharing the pod sub-window is purely for cleaner layout, not forced team scoring.
 - **Pattern choreography & seed (decided):** all pod sub-viewports share the **exact same random seed**, so every pod gets the same fair sequence of patterns. Log/bomb streams mix synchronized and staggered beat patterns across the 4 lanes:
-  - **All together** (all 4 lanes simultaneously)
-  - **Left-to-right cascade:** `1 2 3 4`
-  - **Right-to-left cascade:** `4 3 2 1`
-  - **Pairs:** `1 1 2 2` and `2 2 1 1`
-  - **Alternating:** `1 2 1 2` and `2 1 2 1`
+  - **All together** (`1 1 1 1` — all 4 lanes on Beat 1)
+  - **Top-to-bottom cascade:** `1 2 3 4`
+  - **Bottom-to-top cascade:** `4 3 2 1`
+  - **Pairs:** `1 1 3 3` and `3 3 1 1`
+  - **Alternating:** `1 3 1 3` and `3 1 3 1`
 - **Full pods:** **not needed** (`needs_full_pods = false`); a pod with 1–4 joined players simply shows those players' lanes inside its sub-window.
 - **Ready check:** uses the exact same pod-sub-window + per-player-lane layout so every player confirms "Ready" in their exact lane before the first beat drops.
 - **Placeholder art (`game/art/`):** chopping block/lane strip, intact wood log, sliced log halves, bomb, bomb explosion flash, sword slash arc, beat hit-zone indicator, background, title card & icon.
@@ -663,21 +664,21 @@ Each milestone is one small, testable vertical slice. **All gameplay milestones 
 - Section 6a, with unmistakable placeholder PNGs in `game/art/`, plus the shared runner pieces (`runner_body`, `course`, `runner_bot`). Covers Story #1 (Training Montage); final wuxia bushes/trees & parallax art swap happens in G16.
 - **Done when:** 32 bots + 4 keyboard players play a full round; placements and scoreboard points are correct; it runs smoothly in an exported Windows build on the party PC.
 
+### G8: Rhythm games — Cutting Logs (Story #2) & Cultivating Qi (Story #4) + Ready-Check Layout Match & SVG Splitter — ✅ Complete
+- **Quick cross-cutting upgrades first:**
+  - Built `game/tools/split_svg_layers.py` so a single multi-layer SVG exported from Affinity by Canva can be programmatically split into standardized, Godot-ready per-frame SVGs (`width`/`height`/`viewBox="0 0 W H"`, `_` guides skipped, `+` shared base merged, single & multi-artboard support).
+  - Upgraded `MinigameShell` Ready Check (Section 4c) so split-screen and shared-stage games (Runner Rows, Cutting Logs, Cultivating Qi, etc.) show each player's Ready Check **inside their exact gameplay cell / row / pod-lane / mat**—where you confirm ready is where you play.
+  - Added pod-sub-window support to `SplitScreen` (one sub-window per pod, centered leftover art cell, top-left centered pod hat badge).
+- **Rhythm games (all core Artistic Director rules locked in):**
+  - Built `minigames/rhythm/shared/` (`RhythmTrack` BPM/music-adaptable metadata, audio-synced `RhythmClock` with 4/4 metronome, 4/4 measure-aligned `RhythmChart` with 8-beat wait, `RhythmJudge`, `RhythmBot`).
+  - Built **Cutting Logs** (Story #2) + `CuttingLogsDemo`: one sub-window per pod sharing the same random seed; untinted horizontal player lanes, NPC thrower on the right launching player-colored logs and distinct bombs along curved arcs (`ALL`, `1 2 3 4`, `4 3 2 1`, `1 1 3 3`, `3 3 1 1`, `1 3 1 3`, `3 1 3 1`), bomb −1 pt, individual scoring.
+  - Built **Cultivating Qi** (Story #4) + `CultivatingQiDemo` + `template_character_sit_512.svg`: calm 30-second downbeat breathing break on one giant shared screen overlooking a central stage, small dantian target aligned to sitting template, early 4-beat converging circles, Qi swirls, grimace overlay, and floating `"PERFECT"`/`"GOOD"`/`"BAD"`/`"MISS"` labels.
+  - Generated unmistakable placeholder PNGs in `game/art/` and documented them in `minigames/rhythm/ART.md`.
+- **Done when:** `split_svg_layers.py` splits a multi-layer Affinity SVG cleanly; Runner Rows, Cutting Logs, and Cultivating Qi all show layout-matched Ready Checks and live title demos; both rhythm games play cleanly from start to scoreboard with keyboard + bots at 4, 16, and 32 players, with accurate beat grading and zero untextured placeholder rectangles.
+
 ---
 
-### Upcoming milestones (starting with Rhythm!)
-
-### G8: Rhythm games — Cutting Logs (Story #2) & Cultivating Qi (Story #4) + Ready-Check Layout Match & SVG Splitter
-- **Quick cross-cutting upgrades first:**
-  - Build `game/tools/split_svg_layers.py` so a single multi-layer SVG exported from Affinity by Canva can be programmatically split into individual frame SVGs under `game/art/`.
-  - Upgrade `MinigameShell` Ready Check (Section 4c) so split-screen and shared-stage games (Runner Rows, Cutting Logs, Cultivating Qi, etc.) show each player's Ready Check **inside their exact gameplay cell / row / pod-lane / mat**—where you confirm ready is where you play.
-  - Add pod-sub-window support to `SplitScreen` (one sub-window per pod, with each joined pod-mate owning a lane inside it).
-- **Rhythm games (all core Artistic Director rules locked in):**
-  - Build `minigames/rhythm/shared/` (beat clock, seeded pattern/chart generator, `PERFECT` / `GOOD` / `BAD` / `MISS` timing windows, scale-locked beat ticks).
-  - Build **Cutting Logs** (Story #2): one sub-window per pod sharing the same random seed; each joined player owns a lane, slices logs on synced/staggered patterns (`all together`, `1 2 3 4`, `4 3 2 1`, `1 1 2 2`, `2 2 1 1`, `1 2 1 2`, `2 1 2 1`), loses 1 point on bombs, and scores individually.
-  - Build **Cultivating Qi** (Story #4): one giant shared screen with every player sitting on an individual meditation mat overlooking a stage; tap-only converging circles toward each player's center circle; Qi swirls on good timing, grimace on miss, floating `"PERFECT"`/`"GOOD"`/`"BAD"`/`"MISS"` labels over heads, score-based.
-  - Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/rhythm/ART.md`.
-- **Done when:** `split_svg_layers.py` splits a multi-layer Affinity SVG cleanly; Runner Rows, Cutting Logs, and Cultivating Qi all show layout-matched Ready Checks; both rhythm games play cleanly from start to scoreboard with keyboard + bots at 4, 16, and 32 players, with accurate beat grading and zero untextured placeholder rectangles.
+### Upcoming milestones (starting with G9 — Reaction!)
 
 ### G9: Reaction — Blocking Arrows (Story #3)
 - Confirm Artistic Director calls on round count, fake-outs, false-start penalty, and scoring.
@@ -731,12 +732,12 @@ One consolidated creative-polish milestone at the very end once all gameplay is 
 ---
 
 ## 8. Schedule (party on Saturday, January 17, 2027)
-Updated as of **Dec 24** with G0–G7 (including Story #1 Runner Training Montage) complete and the 9-stage wuxia lineup locked in. All gameplay is built with clear placeholders first, leaving a dedicated window at the end for **G16 (Final Art, Descriptions & Music)** before the party.
+Updated as of **Dec 25** with **G0–G8 complete** (including Runner Rows, Cutting Logs, Cultivating Qi, live title demos, and `split_svg_layers.py`). All gameplay is built with clear placeholders first, leaving a dedicated window at the end for **G16 (Final Art, Descriptions & Music)** before the party.
 
 | Dates | Game & Story Milestones | Controller |
 |---|---|---|
 | **Dec 9–24** *(done)* | G0–G7 ✅ (skeleton, art pipeline, input, players, join screen, flow/scoreboard, split screen, Runner Rows / Story #1) | M0–M8 |
-| **Dec 25–28** | G8 (SVG splitter + layout-matched Ready Check + Rhythm: Cutting Logs & Cultivating Qi) | M9 (all pods) |
+| **Dec 25** *(done)* | G8 ✅ (SVG splitter + layout-matched Ready Check + Rhythm: Cutting Logs & Cultivating Qi + live demos) | M9 (all pods) |
 | **Dec 29–Jan 1** | G9 (Reaction: Blocking Arrows), G10 (Flappy Sword Flying) | Build final pods |
 | **Jan 2–6** | G11 (Pod Rig + Arena PvP), G12 (Arena Waves & Boss Fight), G13 (Basketball) | Build final pods |
 | **Jan 7–9** | G14 (Host player + Story Mode playlist), G15 (Playtest, balance & **mechanics freeze**) | M10 hardening |
@@ -770,7 +771,7 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
 - **Joining & Ready Check parity:** slots that never press never appear anywhere. Full-pod games (Arena Fighter variants, Basketball) include only full pods (or configured bot fill-ins), and spectators get 0 points. During Ready Check, every player's confirmation badge appears in the exact split-screen cell/row/lane they occupy during gameplay.
 - **Identity rules:** pod-mates never share a color; pods never share a hat, after random assignment and after any host edit.
 - **Scoring:** automated checks for the points table, ties, teams and sit-outs.
-- **Placeholder discipline:** during G8–G15, every visual asset resolves to a clearly labeled placeholder file in `game/art/` listed in `ART.md`; after G16, zero `"PLACEHOLDER"` assets or draft descriptions remain anywhere in the build.
+- **Placeholder & live-demo discipline:** during G8–G15, every visual asset resolves to a clearly labeled placeholder file in `game/art/` listed in `ART.md`, and **every mini-game ships with its own live looping gameplay demo** wired into `MinigameShell` showing the real gameplay loop and button-press timing; after G16, zero `"PLACEHOLDER"` assets or draft descriptions remain anywhere in the build.
 - **Hardware parity:** all mini-games play identically with keyboard, bots, `--fake 8` and real pods. Pulling power on a pod mid-game releases its buttons within 250 ms, and the game carries on.
 - **Host controller:** turning the Bluetooth gamepad off mid-game pauses the game; turning it back on resumes control.
 - **Scale:** each game is tested at its minimum player count, at 20, and at 32 (bots fill the gap), and pod games at 2, 5, and 8 pods.
@@ -780,7 +781,7 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
 ---
 
 ## 11. Open Artistic Director Decisions (resolved just-in-time before each milestone)
-**G8 (Rhythm) is fully unblocked and ready to build!** The remaining decisions will be confirmed with you right before each later milestone:
+**G8 (Rhythm) is complete ✅ — G9 (Reaction: Blocking Arrows) is up next!** The remaining decisions will be confirmed with you right before each milestone:
 
 1. **Reaction (G9):** Scoring style (cumulative points, best average, or knockout), fake-out cues, false-start penalty, and whether mosquito-catching is a variant alongside blocking arrows.
 2. **Flappy Sword Flying (G10):** How all 1–32 players remain visible (shared screen, `SplitScreen`, or per-pod sub-windows). *(Jetpack hold physics, elimination, and Story Mode finish-gate are locked in.)*

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RhythmTrack" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://minigames/rhythm/shared/rhythm_track.gd" id="1_track"]
+
+[resource]
+script = ExtResource("1_track")
+track_id = "cutting_logs_default"
+title = "Cutting Logs Beat"
+bpm = 180.0
+first_beat_offset_sec = 0.0
+beats_per_bar = 4
+count_in_beats = 8.0
+total_beats = 0.0
+tempo_changes = Array[Dictionary]([])
