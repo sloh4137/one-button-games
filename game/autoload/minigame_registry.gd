@@ -6,6 +6,7 @@ extends Node
 const MINIGAME_PATHS: Array[String] = [
 	"res://minigames/runner/runner_rows/info.tres",
 	"res://minigames/rhythm/cutting_logs/info.tres",
+	"res://minigames/reaction/blocking_arrows/info.tres",
 	"res://minigames/rhythm/cultivating_qi/info.tres",
 	"res://minigames/press_to_win/info.tres",
 	"res://minigames/press_to_win/info_team.tres",
