@@ -11,7 +11,9 @@ import pathlib
 import random
 import re
 import struct
+import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 GAME_DIR = REPO_ROOT / "game"
@@ -48,6 +50,7 @@ PLACEHOLDER_GEN_PY = GAME_DIR / "tools" / "generate_rhythm_placeholders.py"
 TEST_RHYTHM_GD = GAME_DIR / "tools" / "test_rhythm_g8.gd"
 
 from game.tools.test_g5_checks import calculate_round_points, normalize_placements
+from game.tools.split_svg_layers import split_svg_layers
 
 
 def parse_gd_float(src: str, name: str) -> float:
@@ -492,6 +495,104 @@ class TestG8IndividualScoringAndWiring(unittest.TestCase):
         cands.sort()
         leftovers = sorted(x[3] for x in cands[:count])
         self.assertEqual(leftovers, [4], "8-pod 3x3 grid must place the empty cell at center index 4 = (1,1)")
+
+
+class TestG8SplitSvgLayersTool(unittest.TestCase):
+    def test_affinity_single_artboard_guides_shared_base_and_defs(self) -> None:
+        sample_svg = """<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="100%" height="100%" viewBox="0 0 512 512" version="1.1"
+     xmlns="http://www.w3.org/2000/svg"
+     xmlns:affinity="https://www.affinity.studio/"
+     style="fill-rule:evenodd;clip-rule:evenodd;">
+  <defs>
+    <linearGradient id="qiGrad"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="#ccc"/></linearGradient>
+  </defs>
+  <rect id="Artboard1" x="0" y="0" width="512" height="512" style="fill:none;"/>
+  <g id="Artboard11" affinity:id="Artboard1" transform="translate(2,0)">
+    <g id="_Guides"><rect x="0" y="0" width="512" height="512" fill="#f5f3ee"/></g>
+    <g id="HiddenFrame" style="display:none"><circle cx="10" cy="10" r="5"/></g>
+    <g id="BaseLayer" affinity:id="+Base"><ellipse cx="256" cy="440" rx="80" ry="20"/></g>
+    <g id="Blob-Sit-01" affinity:id="Blob Sit 01"><circle cx="256" cy="300" r="80" fill="url(#qiGrad)"/></g>
+    <g id="Blob-Sit-02" affinity:id="Blob Sit 02"><circle cx="256" cy="296" r="82" fill="url(#qiGrad)"/></g>
+  </g>
+</svg>
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = pathlib.Path(tmp)
+            src = tmp_dir / "sit_frames.svg"
+            out_dir = tmp_dir / "out"
+            src.write_text(sample_svg, encoding="utf-8")
+
+            res = split_svg_layers(src, out_dir)
+            written_names = [p.name for p in res.written]
+            self.assertEqual(written_names, ["blob_sit_01.svg", "blob_sit_02.svg"])
+            self.assertEqual(res.shared_layers, ["+Base"])
+            self.assertIn("_Guides", res.skipped_layers)
+            self.assertTrue(any("HiddenFrame" in s for s in res.skipped_layers))
+
+            # Verify exported XML converts width="100%" -> numeric 512, preserves viewBox, <defs>, artboard transform, +Base
+            f1 = (out_dir / "blob_sit_01.svg").read_text(encoding="utf-8")
+            root1 = ET.fromstring(f1)
+            self.assertEqual(root1.attrib.get("width"), "512")
+            self.assertEqual(root1.attrib.get("height"), "512")
+            self.assertEqual(root1.attrib.get("viewBox"), "0 0 512 512")
+            self.assertIn("qiGrad", f1)
+            self.assertIn('transform="translate(2,0)"', f1)
+            self.assertIn("BaseLayer", f1)
+            self.assertIn("Blob-Sit-01", f1)
+            self.assertNotIn("Blob-Sit-02", f1)
+            self.assertNotIn("_Guides", f1)
+
+            # Verify --size 256 rescales cleanly to 256x256 viewBox
+            scaled_dir = tmp_dir / "scaled"
+            split_svg_layers(src, scaled_dir, size="256")
+            f1_scaled = (scaled_dir / "blob_sit_01.svg").read_text(encoding="utf-8")
+            root_s = ET.fromstring(f1_scaled)
+            self.assertEqual(root_s.attrib.get("width"), "256")
+            self.assertEqual(root_s.attrib.get("height"), "256")
+            self.assertEqual(root_s.attrib.get("viewBox"), "0 0 256 256")
+            self.assertIn("scale(0.5)", f1_scaled)
+
+    def test_multi_artboard_crop_and_sequence_and_no_overwrite(self) -> None:
+        multi_svg = """<?xml version="1.0" encoding="UTF-8"?>
+<svg width="600" height="256" viewBox="0 0 600 256" xmlns="http://www.w3.org/2000/svg" xmlns:serif="http://www.serif.com/">
+  <rect id="hat_crown" x="0" y="0" width="256" height="256" style="fill:none;"/>
+  <g id="hat_crown1" serif:id="hat_crown"><circle cx="128" cy="128" r="50"/></g>
+  <rect id="hat_wizard" x="300" y="0" width="256" height="256" style="fill:none;"/>
+  <g id="hat_wizard1" serif:id="hat_wizard"><circle cx="428" cy="128" r="50"/></g>
+</svg>
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = pathlib.Path(tmp)
+            src = tmp_dir / "hats.svg"
+            out_dir = tmp_dir / "hats_out"
+            src.write_text(multi_svg, encoding="utf-8")
+
+            res = split_svg_layers(src, out_dir)
+            self.assertEqual([p.name for p in res.written], ["hat_crown.svg", "hat_wizard.svg"])
+            wiz_txt = (out_dir / "hat_wizard.svg").read_text(encoding="utf-8")
+            wiz_root = ET.fromstring(wiz_txt)
+            # Multi-artboard origin (300, 0) normalized cleanly to viewBox="0 0 256 256" + translate(-300,0)
+            self.assertEqual(wiz_root.attrib.get("viewBox"), "0 0 256 256")
+            self.assertEqual(wiz_root.attrib.get("width"), "256")
+            self.assertEqual(wiz_root.attrib.get("height"), "256")
+            self.assertIn("translate(-300,0)", wiz_txt)
+
+            # --no-overwrite preserves existing files
+            res2 = split_svg_layers(src, out_dir, overwrite=False)
+            self.assertEqual(len(res2.written), 0)
+            self.assertEqual(len(res2.skipped_existing), 2)
+
+            # --sequence numbers sequentially
+            seq_dir = tmp_dir / "seq_out"
+            res3 = split_svg_layers(src, seq_dir, sequence="hat_item_")
+            self.assertEqual([p.name for p in res3.written], ["hat_item_01.svg", "hat_item_02.svg"])
+
+    def test_template_sit_svg_skips_guides_in_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            res = split_svg_layers(SIT_TEMPLATE_SVG, pathlib.Path(tmp), dry_run=True)
+            self.assertIn("_Guides", res.skipped_layers)
+            self.assertEqual([p.name for p in res.written], ["frame1.svg"])
 
     def test_cultivating_qi_seating_layout_scales_1_to_32_players(self) -> None:
         # Mirror CultivatingQiStage.compute_seat_layout across 1, 4, 8, 16, 20, 32 players
