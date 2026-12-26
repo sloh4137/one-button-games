@@ -578,20 +578,21 @@ Both rhythm games share a common beat clock, note chart format, hit-window gradi
 
 ---
 
-### 6d. Flappy Sword Flying (`minigames/flappy_sword/`) — Story #5 *(Individual)*
+### 6d. Flappy Sword Flying (`minigames/flappy_sword/`) — Story #5 *(Individual — Complete in G10)*
 - **Concept:** wuxia flying-sword obstacle gauntlet—every player rides a **flying sword** through gaps in vertical walls.
-- **Physics & elimination (decided):** **jetpack hold style** (hold button to thrust/rise upward, release to descend) and **elimination style** (hitting a wall eliminates you; ranked by survival distance / reaching the finish).
+- **Physics & elimination (decided):** **jetpack hold style** (hold button to thrust/rise upward, release to descend) and **elimination style** (hitting a wall eliminates you; ranked by **course distance** traveled—`scroll_x + player_x`, never wall-clock time—and reaching the finish).
+- **Layout & fairness (decided):**
+  - **2-tier shared sky with borders around each tier + top scenery strip:** a dedicated top sky/mountain scenery band (~15% height) sits above the bordered Top & Bottom tiers so it reads as two groups flying through their own maze of walls while the giant monster looms overhead. When only **1 pod** joins, show a **single tier** beneath the top scenery strip.
+  - **Identical wall generation** across both tiers (synced seed/course so both groups fly the exact same maze).
+  - **Pod-grouped X columns** in the left portion of each tier (keeping generous right-side lookahead for even the front-most players), with **randomized pod order within each half** every round and a slight per-seat micro-stagger inside each pod so no two players share the exact same X.
+  - **Layout-matched Ready Check:** players confirm ready directly inside their exact tier and X column before takeoff.
+  - *(No Act 1 right-edge wind gap markers for now—saved as a nice-to-have polish idea.)*
 - **Story Mode gate (decided):** in Story Mode, Stage 5 **blocks forward progress until at least one player makes it to the end** (if everyone is eliminated before the finish, Story Mode prompts a retry of Stage 5 instead of advancing to Stage 6).
-- **Two-act escalation (introduces the Big Bad):**
+- **Two-act escalation & story bridge (introduces the Big Bad & Lion Vehicles):**
   1. **Act 1 (Normal training flight):** players weave through ordinary walls (wood/stone/grass walls—grass detail if time permits).
-  2. **Mid-round Boss Entrance:** a **giant monster** bursts onto screen and **roars** (screen shake, roar audio cue, brief safe breathing window so the spectacle doesn't unfairly kill players).
-  3. **Act 2 (Corrupted Qi gauntlet):** swirling **purple Qi** flows from the monster off-screen and visibly forms the incoming walls, raising the intensity for the second half of the round.
-- **Placeholder art (`game/art/`):** flying sword (under character), normal wall (top/bottom), purple Qi corrupted wall (top/bottom), flowing purple Qi trail/stream, giant monster (idle + roaring), sky/cloud background layers, title card & icon.
-- **Artistic Director calls (before G10):**
-  - **How all 1–32 players stay visible** (still open from `minigames-notes.md`):
-    - Option A: **One shared screen** (all players fly through the same walls together; great for spectacle and the monster roar, with slight X-staggering or semi-transparent teammates/hats so players don't obscure each other).
-    - Option B: **`SplitScreen` `ROWS` or `GRID`** (same proven clarity as Runner Rows, with the giant monster roaring across the screen / over the lanes).
-    - Option C: **Shared per-pod sub-windows** (up to 8 sub-windows, 4 pod-mates per sub-window—middle ground between visibility and crowding).
+  2. **Mid-round Boss Peek & Reveal:** the **giant monster peeks out from the top scenery strip** for a bit before fully revealing itself with a **roar** (screen shake, roar audio cue, brief safe breathing window so the spectacle doesn't unfairly kill players).
+  3. **Act 2 (Corrupted Qi chase → Vehicle Cache finish):** the **giant monster stays onscreen** in the top scenery during the chase while swirling **purple Qi** pours down from it into both tiers to form the incoming corrupted walls, raising the intensity. Survivors who reach the end arrive at the **cache of Chinese lion dance vehicles**, bridging directly into Stage 6!
+- **Placeholder art (`game/art/`):** flying sword (under character), normal wall (top/bottom), purple Qi corrupted wall (top/bottom), flowing purple Qi trail/stream, giant monster (peeking / idle / roaring), sky/cloud background layers, tier border frame, finish-line cache of lion dance vehicles (slightly transparent placeholder), title card & icon.
 
 ---
 
@@ -603,7 +604,7 @@ All four closing story stages share one reusable **4-player cooperative pod rig*
   - **Player 3:** Jump (tap/hold)
   - **Player 4:** Shoot / Aim (hold to sweep an **aiming ray** up and down and charge; release to fire)
 - **Aiming direction (decided):** **auto-aim direction**—the shooter automatically faces/aims toward the desired target direction (no double-tap-to-flip needed); holding the button sweeps the vertical angle and charges, releasing fires.
-- **Visual rig:** all 4 characters are visible together—the bottom three players ride in a single **car-like rig** (showing who is pushing Left, Right, and Jump!) while the 4th character rides **on top**, surrounded by floating swords (Arena Fighter) or holding a basketball (Basketball).
+- **Visual rig (decided):** looks like a **Chinese lion dance costume/vehicle overlaid over all 4 characters** (drawn as **slightly transparent placeholder art** for now so all 4 characters remain clearly visible underneath/inside, showing who is driving Left, Right, Jump, and Shoot!), accompanied by floating swords (Arena Fighter) or a basketball (Basketball).
 - **Full pods:** `needs_full_pods = true` (uses the existing join-screen full-pod tracking; non-full pods sit out or — Artistic Director call — optionally receive bot fill-ins in Story Mode).
 
 #### Shared Arena Fighter Core & 3 Story Variants
@@ -611,7 +612,7 @@ All four closing story stages share one reusable **4-player cooperative pod rig*
 - **Stage 6 — Arena Fighter: Training PvP:** pods battle each other across a platform arena.
 - **Stage 7 — Arena Fighter: Platform Waves (Co-op):** all pods fight waves of enemies spread across multiple platforms.
 - **Stage 8 — Arena Fighter: Boss Fight:** all pods team up on the same arena to take down the giant monster (introduced in Stage 5); pods can **collide with each other**, creating chaotic teamwork.
-- **Placeholder art (`game/art/`):** 3-seat pod car/rig (plus wheels/thrusters), floating sword + fired sword projectile, aiming ray/reticle, arena platforms & ground, normal enemies (1–2 types), giant boss (idle, attack telegraphs, hit, defeated), arena & boss backgrounds, HP bars, title cards & icons.
+- **Placeholder art (`game/art/`):** Chinese lion dance vehicle overlay (slightly transparent placeholder), floating sword + fired sword projectile, aiming ray/reticle, arena platforms & ground, normal enemies (1–2 types), giant boss (idle, attack telegraphs, hit, defeated), arena & boss backgrounds, HP bars, title cards & icons.
 
 #### Stage 9 — Post-Celebration Basketball *(Pods)*
 - **Concept:** after defeating the big bad, pods celebrate with a competitive basketball game using the exact same 4-player pod rig!
@@ -684,17 +685,17 @@ Each milestone is one small, testable vertical slice. **All gameplay milestones 
 - Generated 11 unmistakable placeholder PNGs in `game/art/` via `game/tools/generate_reaction_placeholders.py` and documented them in `minigames/reaction/ART.md`.
 - **Done when:** 1–32 players (keyboard + bots) complete a full 5-cycle set, false starts during bow draw are caught cleanly, missed arrows stay embedded in the wall across cycles, and tie-breaking/scoreboard points work.
 
-### Upcoming milestones (starting with G10 — Flappy Sword Flying!)
+### G10: Flappy Sword Flying (Story #5) — ✅ Complete
+- Confirmed Artistic Director calls: dedicated **top scenery strip** (~15.5% height) where the giant monster peeks out, roars, and stays onscreen through Act 2; **2 bordered flight tiers** for 2–8 pods (**1 single tier** when only 1 pod joins) with identical synced wall generation; pod-grouped X columns randomized within each half; **course-distance scoring** (`scroll_x + player_x`, finishers tie for 1st, `stage_cleared` flag for Story Mode gating); jetpack hold-to-rise elimination physics; finish line at the **cache of slightly transparent Chinese lion dance vehicles**.
+- Built `minigames/flappy_sword/` (`FlappyRules`, `FlappyBot`, `FlappySwordStage`, `FlappySword`, `FlappySwordDemo`, `flappy_sword.tscn`, `info.tres`), wired into `MinigameRegistry` and `MinigameShell` (layout-matched Ready Check + live looping title demo + Results summary banner), added `stage_cleared` / `finisher_count` to `MinigameResults`, and added `Sfx.play_monster_roar()`.
+- Generated 12 unmistakable placeholder PNGs in `game/art/` via `game/tools/generate_flappy_sword_placeholders.py` (including the translucent Chinese lion dance vehicle cache) and documented them in `minigames/flappy_sword/ART.md`.
+- **Done when:** a full round transitions cleanly from normal walls → monster peeking from top scenery & roar → onscreen monster chasing with purple Qi walls → lion-dance vehicle cache finish, ranks fairly by course distance, reports whether at least one player reached the end, and stays clearly readable at 8, 20, and 32 players.
 
-### G10: Flappy Sword Flying (Story #5)
-- Confirm Artistic Director call on 32-player visibility layout (physics = jetpack hold, mode = elimination, Story Mode gate = require at least one finisher).
-- Build **Flappy Sword Flying**: jetpack hold-to-rise flying-sword control, elimination on wall hit, Act 1 normal walls, mid-round **giant monster entrance & roar** with safe transition, Act 2 flowing purple Qi forming corrupted walls, finish-line clear flag (for Story Mode gating), and layout-matched Ready Check.
-- Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/flappy_sword/ART.md`.
-- **Done when:** a full round transitions cleanly from normal walls → monster roar → purple Qi walls with jetpack physics, reports whether at least one player reached the end, and stays clearly readable at 8, 20, and 32 players.
+### Upcoming milestones (starting with G11 — 4-Player Pod Platformer Rig & Arena PvP!)
 
 ### G11: 4-Player Pod Platformer Rig + Arena Fighter PvP (Story #6)
-- Confirm Artistic Director calls on partial-pod behavior and PvP scoring (fixed roles + auto-aim direction locked in).
-- Build the reusable `minigames/pod_platformer/shared/` rig: fixed roles per pod (1=Left, 2=Right, 3=Jump, 4=Shoot) with 3 players in the car-like base + 4th player riding on top (auto-aim direction; hold to sweep aiming ray & charge floating swords, release to fire), plus pod-aware bots and layout-matched Ready Check showing each player's fixed role on their pod rig.
+- Confirm Artistic Director calls on partial-pod behavior and PvP scoring (fixed roles, auto-aim direction, and slightly transparent **Chinese lion dance vehicle** overlay locked in).
+- Build the reusable `minigames/pod_platformer/shared/` rig: fixed roles per pod (1=Left, 2=Right, 3=Jump, 4=Shoot) under a slightly transparent **Chinese lion dance vehicle** overlay showing all 4 characters (auto-aim direction; hold to sweep aiming ray & charge floating swords, release to fire), plus pod-aware bots and layout-matched Ready Check showing each player's fixed role on their pod rig.
 - Build **Arena Fighter: Training PvP** (pods battling each other across platforms).
 - Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/pod_platformer/ART.md`.
 - **Done when:** 2–8 full pods (keyboard + bots) move, jump, sweep-aim, fire floating swords, and finish a PvP match with correct pod placements and scoreboard points.
@@ -758,8 +759,8 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
    - **Shared UI & menus:** join screen polish, scoreboard background, hand-lettered title, menu icons & title cards.
    - **Stage 1 (Runner):** bushes, trees, parallax mountains, forests, floating islands, clouds.
    - **Stages 2–4 (Rhythm & Reaction):** logs/bombs/swords, sitting character pose + grimace + meditation mats + Qi swirls + central stage, instructor & arrows, dojo/training yard backgrounds.
-   - **Stage 5 (Flappy Sword):** flying swords, normal walls, giant monster, purple Qi walls & streams.
-   - **Stages 6–9 (Pod Platformer & Basketball):** 4-player car rig, floating swords, enemies, boss states, basketball/hoops/court, arena backgrounds.
+   - **Stage 5 (Flappy Sword):** flying swords, normal walls, giant monster (peeking/idle/roaring), purple Qi walls & streams, tier borders, finish-line lion-dance vehicle cache.
+   - **Stages 6–9 (Pod Platformer & Basketball):** 4-player Chinese lion dance rig, floating swords, enemies, boss states, basketball/hoops/court, arena backgrounds.
    - **Story Mode:** cutscene/interstitial illustrations connecting Stages 1–9.
 3. **Mini-game descriptions & story script:** review and finalize every `title`, `tagline`, and `how_to_play` in `info.tres` plus all Story Mode dialogue/cutscenes.
 4. **Music & real SFX:** add music tracks (including the rhythm tracks for Stages 2 & 4 and the monster-roar shift in Stage 5) and real sound effects in `sfx.gd`.
@@ -781,7 +782,6 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
 ---
 
 ## 11. Open Artistic Director Decisions (resolved just-in-time before each milestone)
-**G9 (Reaction: Blocking Arrows) is complete ✅ — G10 (Flappy Sword Flying) is up next!** The remaining decisions will be confirmed with you right before each milestone:
+**G10 (Flappy Sword Flying) is complete ✅ — G11 (4-Player Pod Platformer Rig + Arena Fighter PvP) is up next!** The remaining decisions will be confirmed with you right before each milestone:
 
-1. **Flappy Sword Flying (G10):** How all 1–32 players remain visible (shared screen, `SplitScreen`, or per-pod sub-windows). *(Jetpack hold physics, elimination, and Story Mode finish-gate are locked in.)*
-2. **Pod Platformer & Basketball (G11–G13):** Partial-pod handling in Story Mode (strictly full pods vs. bot fill-in), PvP scoring (KOs / stocks / damage), co-op vs. MVP scoring in Waves/Boss, and 2-team vs. FFA hoops in Basketball. *(Fixed roles and auto-aim direction are locked in.)*
+1. **Pod Platformer & Basketball (G11–G13):** Partial-pod handling in Story Mode (strictly full pods vs. bot fill-in), PvP scoring (KOs / stocks / damage), co-op vs. MVP scoring in Waves/Boss, and 2-team vs. FFA hoops in Basketball. *(Fixed roles, auto-aim direction, and the slightly transparent Chinese lion dance vehicle overlay are locked in.)*

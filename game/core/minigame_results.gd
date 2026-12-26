@@ -20,6 +20,13 @@ var detail_text: Dictionary = {}
 ## Optional round headline shown on the Results screen.
 var summary: String = ""
 
+## True when at least one player met the stage's clear condition (used by Story Mode
+## gating such as Stage 5 Flappy Sword Flying; defaults to true for standard games).
+var stage_cleared: bool = true
+
+## Optional count of players who reached the finish/clear goal.
+var finisher_count: int = 0
+
 
 func set_placement(pid: int, rank: int, detail: String = "") -> void:
 	placements[pid] = maxi(1, rank)
