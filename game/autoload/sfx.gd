@@ -132,6 +132,20 @@ func play_hit() -> void:
 	v.slide_dur_sec = 0.22
 
 
+## Deep resonant bass roar with downward pitch slides (used for giant monster reveals).
+func play_monster_roar() -> void:
+	var root_low: int = current_scale.degree_to_midi(0, 2)
+	var v1: Voice = _trigger_voice(-1, root_low + 7, 0.42, 0.55, 1.15, 0.0)
+	v1.end_freq_hz = MusicScale.midi_to_hz(root_low - 5)
+	v1.slide_dur_sec = 0.85
+	var v2: Voice = _trigger_voice(-1, root_low + 1, 0.48, 0.62, 1.10, 0.04)
+	v2.end_freq_hz = MusicScale.midi_to_hz(root_low - 9)
+	v2.slide_dur_sec = 0.92
+	var v3: Voice = _trigger_voice(-1, root_low + 12, 0.28, 0.42, 0.85, 0.08)
+	v3.end_freq_hz = MusicScale.midi_to_hz(root_low)
+	v3.slide_dur_sec = 0.65
+
+
 ## Quick arpeggiated run up the active scale.
 func play_winner_jingle() -> void:
 	var count: int = mini(current_scale.steps.size(), 5)

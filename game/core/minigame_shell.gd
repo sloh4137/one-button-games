@@ -75,6 +75,7 @@ var _runner_demo: RunnerDemo = null
 var _logs_demo: CuttingLogsDemo = null
 var _qi_demo: CultivatingQiDemo = null
 var _arrows_demo: BlockingArrowsDemo = null
+var _flappy_demo: FlappySwordDemo = null
 var _demo_badge: Label = null
 var _demo_timer: float = 0.0
 var _demo_jumping: bool = false
@@ -373,6 +374,8 @@ func _enter_title_phase() -> void:
 		_demo_badge.text = "Breathe in... wait for the ring"
 	elif _uses_blocking_arrows_demo():
 		_demo_badge.text = "Wait for GO, then tap fast!"
+	elif _uses_flappy_sword_demo():
+		_demo_badge.text = "Hold to rise · Release to descend"
 	else:
 		_demo_badge.text = "Wait for GO..."
 	_demo_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -417,6 +420,16 @@ func _enter_title_phase() -> void:
 		demo_mount.add_child(_arrows_demo)
 		_arrows_demo.setup_player(sample_p)
 		_arrows_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
+			if _demo_badge != null and is_instance_valid(_demo_badge):
+				_demo_badge.text = txt
+				_demo_badge.add_theme_color_override("font_color", col)
+		)
+	elif _uses_flappy_sword_demo():
+		_flappy_demo = FlappySwordDemo.new()
+		_flappy_demo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		demo_mount.add_child(_flappy_demo)
+		_flappy_demo.setup_player(sample_p)
+		_flappy_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
 			if _demo_badge != null and is_instance_valid(_demo_badge):
 				_demo_badge.text = txt
 				_demo_badge.add_theme_color_override("font_color", col)
@@ -1096,6 +1109,14 @@ func _enter_results_phase() -> void:
 		prac_lbl.add_theme_font_size_override("font_size", 22)
 		prac_lbl.add_theme_color_override("font_color", ACCENT_BLUE)
 		vbox.add_child(prac_lbl)
+	elif _results.summary != "":
+		var sum_lbl: Label = Label.new()
+		sum_lbl.text = _results.summary
+		sum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sum_lbl.add_theme_font_override("font", FONT_BOLD)
+		sum_lbl.add_theme_font_size_override("font_size", 22)
+		sum_lbl.add_theme_color_override("font_color", ACCENT_BLUE if _results.stage_cleared else ACCENT_CORAL)
+		vbox.add_child(sum_lbl)
 
 	# Top-3 Podium
 	vbox.add_child(_build_podium(ordered_pids, norm_places, round_points))
@@ -1361,6 +1382,10 @@ func _uses_blocking_arrows_demo() -> bool:
 	return _info != null and _info.id == "blocking_arrows"
 
 
+func _uses_flappy_sword_demo() -> bool:
+	return _info != null and _info.id == "flappy_sword"
+
+
 func _clear_ui() -> void:
 	if _ui_root == null:
 		return
@@ -1371,6 +1396,7 @@ func _clear_ui() -> void:
 	_logs_demo = null
 	_qi_demo = null
 	_arrows_demo = null
+	_flappy_demo = null
 	_demo_badge = null
 	_countdown_backdrop = null
 	_countdown_label = null
