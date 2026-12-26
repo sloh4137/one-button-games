@@ -74,6 +74,7 @@ var _demo_char: PartyCharacter = null
 var _runner_demo: RunnerDemo = null
 var _logs_demo: CuttingLogsDemo = null
 var _qi_demo: CultivatingQiDemo = null
+var _arrows_demo: BlockingArrowsDemo = null
 var _demo_badge: Label = null
 var _demo_timer: float = 0.0
 var _demo_jumping: bool = false
@@ -370,6 +371,8 @@ func _enter_title_phase() -> void:
 		_demo_badge.text = "Tap on the beat to slice logs!"
 	elif _uses_cultivating_qi_demo():
 		_demo_badge.text = "Breathe in... wait for the ring"
+	elif _uses_blocking_arrows_demo():
+		_demo_badge.text = "Wait for GO, then tap fast!"
 	else:
 		_demo_badge.text = "Wait for GO..."
 	_demo_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -404,6 +407,16 @@ func _enter_title_phase() -> void:
 		demo_mount.add_child(_qi_demo)
 		_qi_demo.setup_player(sample_p)
 		_qi_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
+			if _demo_badge != null and is_instance_valid(_demo_badge):
+				_demo_badge.text = txt
+				_demo_badge.add_theme_color_override("font_color", col)
+		)
+	elif _uses_blocking_arrows_demo():
+		_arrows_demo = BlockingArrowsDemo.new()
+		_arrows_demo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		demo_mount.add_child(_arrows_demo)
+		_arrows_demo.setup_player(sample_p)
+		_arrows_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
 			if _demo_badge != null and is_instance_valid(_demo_badge):
 				_demo_badge.text = txt
 				_demo_badge.add_theme_color_override("font_color", col)
@@ -1344,6 +1357,10 @@ func _uses_cultivating_qi_demo() -> bool:
 	return _info != null and _info.id == "cultivating_qi"
 
 
+func _uses_blocking_arrows_demo() -> bool:
+	return _info != null and _info.id == "blocking_arrows"
+
+
 func _clear_ui() -> void:
 	if _ui_root == null:
 		return
@@ -1353,6 +1370,7 @@ func _clear_ui() -> void:
 	_runner_demo = null
 	_logs_demo = null
 	_qi_demo = null
+	_arrows_demo = null
 	_demo_badge = null
 	_countdown_backdrop = null
 	_countdown_label = null

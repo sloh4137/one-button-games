@@ -565,16 +565,16 @@ Both rhythm games share a common beat clock, note chart format, hit-window gradi
 
 ---
 
-### 6c. Reaction: Blocking Arrows (`minigames/reaction/`) — Story #3 *(Individual)*
-- **Concept:** a martial-arts instructor / archer on screen winds up and shouts **"GO!"** (both a bold visual cue and a distinct audio cue); players press their button as fast as possible after the cue to block the incoming arrow (or catch a mosquito/flying target, if you want a comedic variant).
-- **Core loop:** multiple quick rounds (e.g. 5–7 rounds with randomized wait delays and optional fake-outs). Pressing *before* the cue counts as a false start / early flinch.
-- **Layout:** single shared screen showing all active players lined up in the training yard, reacting simultaneously with individual reaction times (in ms) and block/hit animations.
-- **Placeholder art (`game/art/`):** instructor/cue character (ready / fake-out / shout-GO poses), incoming arrow + blocked/deflected arrow (or mosquito/target), "GO!" banner, training yard background, title card & icon.
-- **Artistic Director calls (before building):**
-  - Scoring format: cumulative points across N rounds (fastest each round gets the most), best average reaction time, or knockout (slowest X eliminated each round)?
-  - Include fake-out cues ("Wait…!" / cough / decoy) in later rounds, or pure clean cues only?
-  - False-start penalty: locked out of that round (0 points / hit by arrow) or a time penalty?
-  - Confirm theme: blocking arrows (matches Story #3), or also keep mosquito-catching as a variant/round?
+### 6c. Reaction: Blocking Arrows (`minigames/reaction/`) — Story #3 *(Individual — Complete in G9)*
+- **Concept:** each player faces an archery instructor on the right side of their own lane, with a wooden target wall behind them on the left. Each cycle runs: idle → instructor draws bow back → randomized 1–5 s wait → **"GO"** flashes onscreen with an audio cue (no flying arrow path shown, just the instant result).
+- **Layout (decided):** `SplitScreen` with `ROWS` strategy—the exact same lane layout and layout-matched Ready Check as Runner Rows (grouped by pod, max 8 rows per column, up to 4×8 for 32 players).
+- **Core loop & timing rules (decided):**
+  - **5 cycles** per round (3 in practice mode).
+  - **Hit window:** **450 ms** (`ReactionRules.DEFAULT_HIT_WINDOW_MS`, tunable via constant or `options["hit_window_ms"]`). Pressing within the window cuts the arrow cleanly into two tumbling halves with `"Hit! XXX ms"`; `"GO"` appears inside each individual lane.
+  - **Miss & embedded wall arrows:** missing the window immediately embeds the arrow in the wooden wall behind the player, and **missed arrows stay embedded in the wall across all 5 cycles** so everyone can see their miss count at a glance. Pressing late within **2 seconds** displays `"Miss · XXX ms"`; not pressing at all displays plain `"Miss"`.
+  - **False starts:** presses during **idle** are ignored; pressing early during **bow draw** locks the player out of that cycle with `"Early!"` and embeds the arrow in the wall when `"GO"` fires.
+  - **Ranking:** most arrows cut (`0–5`), breaking ties by **fastest average reaction time**.
+- **Placeholder art (`game/art/`):** lane background, target wall, instructor (`idle` / `draw` / `fire`), intact embedded arrow, cut arrow halves (`front` / `back`), sword slash arc, title card & icon (tracked in `minigames/reaction/ART.md`).
 
 ---
 
@@ -678,13 +678,13 @@ Each milestone is one small, testable vertical slice. **All gameplay milestones 
 
 ---
 
-### Upcoming milestones (starting with G9 — Reaction!)
+### G9: Reaction — Blocking Arrows (Story #3) — ✅ Complete
+- Confirmed Artistic Director calls: `SplitScreen` `ROWS` lane layout matching Runner Rows, **5 cycles**, **1–5 s** draw-hold wait, **450 ms** tunable hit window, per-lane `"GO"` cue, ignore presses during idle / penalize early presses during bow draw (`"Early!"`), `"Hit! XXX ms"` / `"Miss · XXX ms"` (≤ 2 s) / `"Miss"` (> 2 s), persistent wall-embedded missed arrows, ranked by most hits with fastest average reaction time tie-breaker.
+- Built `minigames/reaction/blocking_arrows/` (`ReactionRules`, `ReactionBot`, `BlockingArrowsLane`, `BlockingArrows`, `BlockingArrowsDemo`, `info.tres`), wired into `MinigameRegistry` and `MinigameShell` (layout-matched Ready Check + live looping title demo).
+- Generated 11 unmistakable placeholder PNGs in `game/art/` via `game/tools/generate_reaction_placeholders.py` and documented them in `minigames/reaction/ART.md`.
+- **Done when:** 1–32 players (keyboard + bots) complete a full 5-cycle set, false starts during bow draw are caught cleanly, missed arrows stay embedded in the wall across cycles, and tie-breaking/scoreboard points work.
 
-### G9: Reaction — Blocking Arrows (Story #3)
-- Confirm Artistic Director calls on round count, fake-outs, false-start penalty, and scoring.
-- Build **Blocking Arrows** on a shared training-yard screen (with layout-matched Ready Check at players' yard spots): instructor wind-up, visual + audio "GO!" cue, millisecond reaction timing, false-start handling, multi-round placements.
-- Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/reaction/ART.md`.
-- **Done when:** 1–32 players (keyboard + bots) complete a full multi-round set, false starts are caught cleanly, and tie-breaking/scoreboard points work.
+### Upcoming milestones (starting with G10 — Flappy Sword Flying!)
 
 ### G10: Flappy Sword Flying (Story #5)
 - Confirm Artistic Director call on 32-player visibility layout (physics = jetpack hold, mode = elimination, Story Mode gate = require at least one finisher).
@@ -781,8 +781,7 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
 ---
 
 ## 11. Open Artistic Director Decisions (resolved just-in-time before each milestone)
-**G8 (Rhythm) is complete ✅ — G9 (Reaction: Blocking Arrows) is up next!** The remaining decisions will be confirmed with you right before each milestone:
+**G9 (Reaction: Blocking Arrows) is complete ✅ — G10 (Flappy Sword Flying) is up next!** The remaining decisions will be confirmed with you right before each milestone:
 
-1. **Reaction (G9):** Scoring style (cumulative points, best average, or knockout), fake-out cues, false-start penalty, and whether mosquito-catching is a variant alongside blocking arrows.
-2. **Flappy Sword Flying (G10):** How all 1–32 players remain visible (shared screen, `SplitScreen`, or per-pod sub-windows). *(Jetpack hold physics, elimination, and Story Mode finish-gate are locked in.)*
-3. **Pod Platformer & Basketball (G11–G13):** Partial-pod handling in Story Mode (strictly full pods vs. bot fill-in), PvP scoring (KOs / stocks / damage), co-op vs. MVP scoring in Waves/Boss, and 2-team vs. FFA hoops in Basketball. *(Fixed roles and auto-aim direction are locked in.)*
+1. **Flappy Sword Flying (G10):** How all 1–32 players remain visible (shared screen, `SplitScreen`, or per-pod sub-windows). *(Jetpack hold physics, elimination, and Story Mode finish-gate are locked in.)*
+2. **Pod Platformer & Basketball (G11–G13):** Partial-pod handling in Story Mode (strictly full pods vs. bot fill-in), PvP scoring (KOs / stocks / damage), co-op vs. MVP scoring in Waves/Boss, and 2-team vs. FFA hoops in Basketball. *(Fixed roles and auto-aim direction are locked in.)*
