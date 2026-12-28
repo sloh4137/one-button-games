@@ -10,6 +10,7 @@ extends Control
 
 const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")
 const FONT_BOLD: Font = preload("res://art/fonts/sour_gummy_bold.tres")
+const TEX_LION_VEHICLE: Texture2D = preload("res://art/objects/pod_lion_vehicle.png")
 
 const PAPER_BG: Color = Color(0.957, 0.945, 0.918, 1.0)
 const CARD_BG: Color = Color(0.992, 0.988, 0.976, 1.0)
@@ -76,6 +77,7 @@ var _logs_demo: CuttingLogsDemo = null
 var _qi_demo: CultivatingQiDemo = null
 var _arrows_demo: BlockingArrowsDemo = null
 var _flappy_demo: FlappySwordDemo = null
+var _pod_target_demo: PodTargetArenaDemo = null
 var _demo_badge: Label = null
 var _demo_timer: float = 0.0
 var _demo_jumping: bool = false
@@ -376,6 +378,8 @@ func _enter_title_phase() -> void:
 		_demo_badge.text = "Wait for GO, then tap fast!"
 	elif _uses_flappy_sword_demo():
 		_demo_badge.text = "Hold to rise · Release to descend"
+	elif _uses_pod_target_arena_demo():
+		_demo_badge.text = "1:◀  2:▶  3:▲  4:⚔  Work together!"
 	else:
 		_demo_badge.text = "Wait for GO..."
 	_demo_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -430,6 +434,16 @@ func _enter_title_phase() -> void:
 		demo_mount.add_child(_flappy_demo)
 		_flappy_demo.setup_player(sample_p)
 		_flappy_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
+			if _demo_badge != null and is_instance_valid(_demo_badge):
+				_demo_badge.text = txt
+				_demo_badge.add_theme_color_override("font_color", col)
+		)
+	elif _uses_pod_target_arena_demo():
+		_pod_target_demo = PodTargetArenaDemo.new()
+		_pod_target_demo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		demo_mount.add_child(_pod_target_demo)
+		_pod_target_demo.setup_player(sample_p)
+		_pod_target_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
 			if _demo_badge != null and is_instance_valid(_demo_badge):
 				_demo_badge.text = txt
 				_demo_badge.add_theme_color_override("font_color", col)
@@ -1197,6 +1211,9 @@ func _enter_results_phase() -> void:
 
 
 func _build_podium(ordered_pids: Array[int], norm_places: Dictionary, round_points: Dictionary) -> Control:
+	if _uses_pod_podium():
+		return _build_pod_podium(ordered_pids, norm_places, round_points)
+
 	var hbox: HBoxContainer = HBoxContainer.new()
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_theme_constant_override("separation", 24)
@@ -1271,6 +1288,172 @@ func _build_podium(ordered_pids: Array[int], norm_places: Dictionary, round_poin
 		sv.add_child(pts_lbl)
 
 	return hbox
+
+
+func _build_pod_podium(ordered_pids: Array[int], norm_places: Dictionary, round_points: Dictionary) -> Control:
+	# Group ordered active players by pod, preserving team placement order.
+	var pod_entries: Array[Dictionary] = []
+	var by_pod: Dictionary = {}
+	for pid: int in ordered_pids:
+		var p: Player = Players.get_player(pid)
+		if p == null or p.pod_id < 1:
+			continue
+		if not by_pod.has(p.pod_id):
+			var entry: Dictionary = {
+				"pod_id": p.pod_id,
+				"raw_place": int(norm_places.get(pid, 1)),
+				"pts": int(round_points.get(pid, 0)),
+				"hat_id": p.hat_id,
+				"players": [],
+			}
+			by_pod[p.pod_id] = entry
+			pod_entries.append(entry)
+		(by_pod[p.pod_id]["players"] as Array).append(p)
+
+	# Assign clean pod-level competition ranks (1st, 2nd, 3rd; ties share rank).
+	var prev_raw: int = -1
+	var pod_rank: int = 1
+	for i: int in range(pod_entries.size()):
+		var raw_p: int = int(pod_entries[i]["raw_place"])
+		if i == 0:
+			pod_rank = 1
+			prev_raw = raw_p
+		elif raw_p != prev_raw:
+			pod_rank = i + 1
+			prev_raw = raw_p
+		pod_entries[i]["pod_place"] = pod_rank
+
+		var members: Array = pod_entries[i]["players"] as Array
+		members.sort_custom(func(a: Variant, b: Variant) -> bool:
+			return (a as Player).button_index < (b as Player).button_index
+		)
+
+	var show_lion: bool = _uses_lion_podium()
+
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.add_theme_constant_override("separation", 26)
+	hbox.custom_minimum_size = Vector2(0, 300)
+
+	# Visual podium order: 2nd (left), 1st (center tall), 3rd (right)
+	var slots_spec: Array[Dictionary] = [
+		{"idx": 1, "height": 106, "color": ACCENT_SILVER, "scale": 0.92},
+		{"idx": 0, "height": 146, "color": ACCENT_GOLD, "scale": 1.06},
+		{"idx": 2, "height": 82, "color": ACCENT_BRONZE, "scale": 0.84},
+	]
+
+	for spec: Dictionary in slots_spec:
+		var idx: int = int(spec["idx"])
+		if idx >= pod_entries.size():
+			continue
+		var entry: Dictionary = pod_entries[idx]
+		var pod_id: int = int(entry["pod_id"])
+		var place: int = int(entry["pod_place"])
+		var pts: int = int(entry["pts"])
+		var hat_id: String = String(entry["hat_id"])
+		var members: Array = entry["players"] as Array
+
+		var col_w: float = 330.0 if idx == 0 else 290.0
+		var col_v: VBoxContainer = VBoxContainer.new()
+		col_v.alignment = BoxContainer.ALIGNMENT_END
+		col_v.custom_minimum_size = Vector2(col_w, 290)
+		col_v.add_theme_constant_override("separation", 6)
+		hbox.add_child(col_v)
+
+		var char_mount: Control = Control.new()
+		char_mount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		char_mount.custom_minimum_size = Vector2(col_w, 136)
+		col_v.add_child(char_mount)
+
+		var anchor: Node2D = Node2D.new()
+		var sc: float = float(spec["scale"])
+		anchor.scale = Vector2(sc, sc)
+		anchor.position = Vector2(col_w * 0.5, 132.0)
+		char_mount.add_child(anchor)
+
+		var seat_offsets: Array[float] = [-69.0, -23.0, 23.0, 69.0]
+		var hat_tex: Texture2D = Players.get_hat_texture(hat_id) if hat_id != "" else null
+		for m_idx: int in range(members.size()):
+			var mp: Player = members[m_idx] as Player
+			var ch: PartyCharacter = CHARACTER_SCENE.instantiate() as PartyCharacter
+			mp.apply_to_character(ch, hat_tex)
+			ch.player_number = 0
+			ch.scale = Vector2(0.40, 0.40)
+			var ox: float = seat_offsets[m_idx] if m_idx < seat_offsets.size() else (float(m_idx) - 1.5) * 46.0
+			ch.position = Vector2(ox, 0.0)
+			ch.play_anim(&"dance" if place == 1 else &"idle")
+			anchor.add_child(ch)
+
+		if show_lion and TEX_LION_VEHICLE != null:
+			var lion_sp: Sprite2D = Sprite2D.new()
+			lion_sp.texture = TEX_LION_VEHICLE
+			var target_w: float = 256.0
+			var tex_sz: Vector2 = TEX_LION_VEHICLE.get_size()
+			var l_sc: float = target_w / maxf(1.0, tex_sz.x)
+			var lion_h: float = tex_sz.y * l_sc
+			lion_sp.scale = Vector2(l_sc, l_sc)
+			lion_sp.position = Vector2(0.0, -lion_h * 0.5 + 6.0)
+			anchor.add_child(lion_sp)
+
+			if hat_tex != null:
+				var lion_hat: Sprite2D = Sprite2D.new()
+				lion_hat.texture = hat_tex
+				var h_sz: Vector2 = hat_tex.get_size()
+				var h_sc: float = 60.0 / maxf(1.0, maxf(h_sz.x, h_sz.y))
+				lion_hat.scale = Vector2(h_sc, h_sc)
+				lion_hat.position = Vector2(target_w * 0.316, -lion_h * 0.90 - 16.0)
+				anchor.add_child(lion_hat)
+
+		var step_panel: PanelContainer = PanelContainer.new()
+		step_panel.custom_minimum_size = Vector2(col_w - 10.0, int(spec["height"]))
+		step_panel.add_theme_stylebox_override("panel", _make_box(spec["color"] as Color, INK_DARK, 3, 14, 14, 10))
+		col_v.add_child(step_panel)
+
+		var sv: VBoxContainer = VBoxContainer.new()
+		sv.alignment = BoxContainer.ALIGNMENT_CENTER
+		sv.add_theme_constant_override("separation", 2)
+		step_panel.add_child(sv)
+
+		var title_row: HBoxContainer = HBoxContainer.new()
+		title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		title_row.add_theme_constant_override("separation", 8)
+		sv.add_child(title_row)
+
+		if hat_tex != null:
+			var hat_icon: TextureRect = TextureRect.new()
+			hat_icon.texture = hat_tex
+			hat_icon.custom_minimum_size = Vector2(30, 30)
+			hat_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			hat_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			title_row.add_child(hat_icon)
+
+		var pl_lbl: Label = Label.new()
+		pl_lbl.text = "%s  ·  Pod %d" % [_ordinal(place), pod_id]
+		pl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pl_lbl.add_theme_font_override("font", FONT_BOLD)
+		pl_lbl.add_theme_font_size_override("font_size", 26)
+		pl_lbl.add_theme_color_override("font_color", INK_DARK)
+		title_row.add_child(pl_lbl)
+
+		var pts_lbl: Label = Label.new()
+		pts_lbl.text = "PRACTICE" if _is_practice else "+%d pts each" % pts
+		pts_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pts_lbl.add_theme_font_override("font", FONT_BOLD)
+		pts_lbl.add_theme_font_size_override("font_size", 21)
+		pts_lbl.add_theme_color_override("font_color", Color.WHITE)
+		pts_lbl.add_theme_color_override("font_outline_color", INK_DARK)
+		pts_lbl.add_theme_constant_override("outline_size", 4)
+		sv.add_child(pts_lbl)
+
+	return hbox
+
+
+func _uses_pod_podium() -> bool:
+	return (_results != null and _results.is_team_game) or (_info != null and _info.needs_full_pods)
+
+
+func _uses_lion_podium() -> bool:
+	return _info != null and _info.id.begins_with("pod_") and _info.id != "pod_squad_press"
 
 
 func _build_result_row(pid: int, place_str: String, pts: int, detail: String, is_spectator: bool) -> Control:
@@ -1386,6 +1569,10 @@ func _uses_flappy_sword_demo() -> bool:
 	return _info != null and _info.id == "flappy_sword"
 
 
+func _uses_pod_target_arena_demo() -> bool:
+	return _info != null and _info.id == "pod_target_arena"
+
+
 func _clear_ui() -> void:
 	if _ui_root == null:
 		return
@@ -1397,6 +1584,7 @@ func _clear_ui() -> void:
 	_qi_demo = null
 	_arrows_demo = null
 	_flappy_demo = null
+	_pod_target_demo = null
 	_demo_badge = null
 	_countdown_backdrop = null
 	_countdown_label = null

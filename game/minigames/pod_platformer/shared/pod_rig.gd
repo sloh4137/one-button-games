@@ -1,0 +1,662 @@
+class_name PodRig
+extends Node2D
+## Reusable 4-player cooperative Chinese lion dance pod rig (Stages 6-9).
+##
+## Fixed roles per pod:
+##   Seat 0 (P1): Move Left (hold)
+##   Seat 1 (P2): Move Right (hold)
+##   Seat 2 (P3): Jump (tap / hold for higher jump)
+##   Seat 3 (P4): Shoot / Aim (hold to sweep aiming ray & align swords; release to fire)
+##
+## Visuals:
+##   - 4 PartyCharacters standing visibly inside a slightly transparent Chinese
+##     lion dance costume overlay, wearing their individual colors and shared pod hat.
+##   - 3 floating swords circling around the lion's head (horizontal/slightly tilted,
+##     tips matching auto-face direction).
+##   - Holding Shoot stops sword circling, displays the sweeping aiming ray, tilts
+##     all ready swords along the ray, and highlights the next sword to fire.
+##   - Releasing Shoot fires the highlighted sword along the ray (consuming it into
+##     a 5-second Qi-forming recharge animation in that circling slot).
+##   - Getting hit by another pod's sword stuns this pod for 2.0 seconds.
+
+signal sword_fired(pod: PodRig, origin_pos: Vector2, direction: Vector2, shooter_pid: int)
+signal pod_jumped(pod: PodRig, jumper_pid: int)
+signal empty_shoot_clicked(pod: PodRig, shooter_pid: int)
+
+const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")
+const FONT_BOLD: Font = preload("res://art/fonts/sour_gummy_bold.tres")
+
+const TEX_LION_VEHICLE: Texture2D = preload("res://art/objects/pod_lion_vehicle.png")
+const TEX_LION_STUNNED: Texture2D = preload("res://art/objects/pod_lion_stunned.png")
+const TEX_SWORD_IDLE: Texture2D = preload("res://art/objects/pod_sword_idle.png")
+const TEX_QI_01: Texture2D = preload("res://art/objects/pod_sword_qi_01.png")
+const TEX_QI_02: Texture2D = preload("res://art/objects/pod_sword_qi_02.png")
+const TEX_QI_03: Texture2D = preload("res://art/objects/pod_sword_qi_03.png")
+const TEX_STUN_STARS: Texture2D = preload("res://art/objects/pod_stun_stars.png")
+
+const INK_DARK: Color = Color(0.11, 0.12, 0.16, 1.0)
+const GOLD_GLOW: Color = Color(1.0, 0.88, 0.34, 1.0)
+const QI_CYAN: Color = Color(0.42, 0.88, 0.96, 1.0)
+const RAY_COLOR: Color = Color(1.0, 0.86, 0.28, 0.92)
+
+
+class SwordSlot extends RefCounted:
+	var index: int = 0
+	var is_ready: bool = true
+	var recharge_elapsed: float = 0.0
+	var ready_pop: float = 0.0
+
+
+class OverlayCanvas extends Node2D:
+	var owner_rig: PodRig = null
+
+	func _draw() -> void:
+		if owner_rig != null:
+			owner_rig._draw_foreground_overlay(self)
+
+
+var pod_id: int = 1
+var hat_id: String = ""
+var pod_accent: Color = Color("#ca3c25")
+
+## 4 players ordered by button_index 0..3 (Left, Right, Jump, Shoot).
+var seat_players: Array[Player] = []
+var seat_characters: Array[PartyCharacter] = []
+
+## Physics state (position is feet-center in 1920x1080 arena coords).
+var velocity: Vector2 = Vector2.ZERO
+var on_ground: bool = true
+var coyote_timer: float = 0.0
+var jump_buffer_timer: float = 0.0
+var facing_dir: int = 1  # +1 right, -1 left
+
+## Floating sword & aiming state.
+var sword_slots: Array[SwordSlot] = []
+var orbit_phase: float = 0.0
+var is_aiming: bool = false
+var aim_elev_deg: float = PodPlatformerRules.AIM_START_ELEV_DEG
+var aim_sweep_dir: float = 1.0
+var highlighted_slot_idx: int = -1
+
+## Stun state (2.0s on rival sword hit).
+var stun_timer: float = 0.0
+
+## Previous-frame button edges for jump & shoot.
+var _prev_jump_held: bool = false
+var _prev_shoot_held: bool = false
+
+## Visual animation state.
+var _elapsed: float = 0.0
+var _empty_shake_timer: float = 0.0
+var _auto_face_cooldown: float = 0.0
+var _hat_texture: Texture2D = null
+var _chars_root: Node2D = null
+var _overlay_canvas: OverlayCanvas = null
+var _cached_platforms: Array[Rect2] = []
+
+
+func setup_pod(p_pod_id: int, p_players: Array[Player], start_pos: Vector2, initial_facing: int = 1) -> void:
+	pod_id = p_pod_id
+	position = start_pos
+	facing_dir = 1 if initial_facing >= 0 else -1
+
+	seat_players.clear()
+	seat_players.resize(4)
+	for p: Player in p_players:
+		if p != null and p.button_index >= 0 and p.button_index < 4:
+			seat_players[p.button_index] = p
+			if hat_id == "" and p.hat_id != "":
+				hat_id = p.hat_id
+	if hat_id != "" and Players != null:
+		_hat_texture = Players.get_hat_texture(hat_id)
+	if seat_players[3] != null:
+		pod_accent = seat_players[3].color
+	elif seat_players[0] != null:
+		pod_accent = seat_players[0].color
+
+	sword_slots.clear()
+	for i: int in range(PodPlatformerRules.MAX_SWORDS):
+		var s: SwordSlot = SwordSlot.new()
+		s.index = i
+		s.is_ready = true
+		s.recharge_elapsed = 0.0
+		sword_slots.append(s)
+
+	_build_visuals()
+	reset_state(start_pos, initial_facing)
+
+
+func reset_state(start_pos: Vector2, initial_facing: int = 1) -> void:
+	position = start_pos
+	velocity = Vector2.ZERO
+	on_ground = true
+	coyote_timer = PodPlatformerRules.COYOTE_TIME_SEC
+	jump_buffer_timer = 0.0
+	facing_dir = 1 if initial_facing >= 0 else -1
+	is_aiming = false
+	aim_elev_deg = PodPlatformerRules.AIM_START_ELEV_DEG
+	aim_sweep_dir = 1.0
+	highlighted_slot_idx = -1
+	stun_timer = 0.0
+	_empty_shake_timer = 0.0
+	_auto_face_cooldown = 0.0
+	_prev_jump_held = false
+	_prev_shoot_held = false
+	for s: SwordSlot in sword_slots:
+		s.is_ready = true
+		s.recharge_elapsed = 0.0
+		s.ready_pop = 0.0
+	_update_character_visuals()
+	_queue_overlay_redraw()
+
+
+func is_stunned() -> bool:
+	return stun_timer > 0.0
+
+
+func ready_sword_count() -> int:
+	var count: int = 0
+	for s: SwordSlot in sword_slots:
+		if s.is_ready:
+			count += 1
+	return count
+
+
+func get_seat_pid(role_idx: int) -> int:
+	if role_idx < 0 or role_idx >= seat_players.size():
+		return -1
+	var p: Player = seat_players[role_idx]
+	return p.pid if p != null else -1
+
+
+func get_head_local_pos() -> Vector2:
+	var y_off: float = PodPlatformerRules.HEAD_OFFSET_Y
+	if is_stunned() and on_ground:
+		y_off += 18.0
+	return Vector2(PodPlatformerRules.HEAD_OFFSET_X * float(facing_dir), y_off)
+
+
+func get_head_world_pos() -> Vector2:
+	return position + get_head_local_pos()
+
+
+func get_aim_direction() -> Vector2:
+	return PodPlatformerRules.aim_direction_vector(facing_dir, aim_elev_deg)
+
+
+## World-space hitbox Rect2 for sword-vs-pod stun checks.
+## When stunned and grounded, the lion slumps slightly lower so overhead shots
+## toward elevated targets clear it cleanly.
+func get_hitbox_rect() -> Rect2:
+	var h: float = PodPlatformerRules.POD_STUNNED_GROUND_HEIGHT if (is_stunned() and on_ground) else PodPlatformerRules.POD_HEIGHT
+	var w: float = PodPlatformerRules.POD_WIDTH * 0.86
+	return Rect2(position.x - w * 0.5, position.y - h, w, h)
+
+
+## Computes the local orbit position of sword slot `slot_idx` around the lion's head.
+func get_sword_slot_local_pos(slot_idx: int) -> Vector2:
+	var head: Vector2 = get_head_local_pos()
+	var base_angle: float = orbit_phase + (TAU / float(PodPlatformerRules.MAX_SWORDS)) * float(slot_idx)
+	var ox: float = cos(base_angle) * PodPlatformerRules.SWORD_ORBIT_RX
+	var oy: float = sin(base_angle) * PodPlatformerRules.SWORD_ORBIT_RY
+	return head + Vector2(ox, oy)
+
+
+func get_sword_slot_world_pos(slot_idx: int) -> Vector2:
+	return position + get_sword_slot_local_pos(slot_idx)
+
+
+## Applies the 2-second stun when hit by another pod's sword.
+## Returns true if this hit newly stunned an active pod (does not infinitely
+## stun-lock an already stunned pod).
+func apply_stun(duration: float = PodPlatformerRules.STUN_DURATION_SEC) -> bool:
+	var was_stunned: bool = is_stunned()
+	if was_stunned:
+		return false
+	stun_timer = duration
+	is_aiming = false
+	highlighted_slot_idx = -1
+	_update_character_visuals()
+	_queue_overlay_redraw()
+	return true
+
+
+## Returns the Ready Check overlay anchor for seat `button_index` (0..3) in
+## 1920x1080 layout coordinates — cleanly fanned into 4 non-overlapping squares.
+func get_seat_ready_anchor(button_index: int) -> Dictionary:
+	var idx: int = clampi(button_index, 0, 3)
+	var sq_side: float = 64.0
+	var pitch: float = 68.0
+	var cx: float = position.x + (float(idx) - 1.5) * pitch
+	var cy: float = position.y - 54.0
+	var bounds: Rect2 = Rect2(cx - sq_side * 0.5 - 6.0, cy - sq_side * 0.5 - 6.0, sq_side + 12.0, sq_side + 12.0)
+	return {
+		"center": Vector2(cx, cy),
+		"size": sq_side,
+		"bounds": bounds,
+	}
+
+
+## Steps physics, auto-facing, sword orbit/recharge, aiming ray, and firing.
+## `held_map`: pid -> bool
+## `target_positions`: Array[Vector2] of active/forming target world positions for auto-face
+func step_pod(
+	delta: float,
+	held_map: Dictionary,
+	platforms: Array[Rect2],
+	target_positions: Array[Vector2],
+	allow_shooting: bool = true,
+) -> void:
+	var dt: float = clampf(delta, 0.0, 0.05)
+	_elapsed += dt
+	_cached_platforms = platforms
+
+	if _empty_shake_timer > 0.0:
+		_empty_shake_timer = maxf(0.0, _empty_shake_timer - dt)
+	if _auto_face_cooldown > 0.0:
+		_auto_face_cooldown = maxf(0.0, _auto_face_cooldown - dt)
+
+	# 1. Tick stun timer
+	if stun_timer > 0.0:
+		stun_timer = maxf(0.0, stun_timer - dt)
+
+	# 2. Read the 4 fixed role inputs
+	var left_held: bool = _is_role_held(PodPlatformerRules.ROLE_LEFT, held_map)
+	var right_held: bool = _is_role_held(PodPlatformerRules.ROLE_RIGHT, held_map)
+	var jump_held: bool = _is_role_held(PodPlatformerRules.ROLE_JUMP, held_map)
+	var shoot_held: bool = allow_shooting and _is_role_held(PodPlatformerRules.ROLE_SHOOT, held_map)
+
+	var jump_just_pressed: bool = jump_held and not _prev_jump_held
+	var shoot_just_pressed: bool = shoot_held and not _prev_shoot_held
+	var shoot_just_released: bool = (not shoot_held) and _prev_shoot_held
+
+	_prev_jump_held = jump_held
+	_prev_shoot_held = shoot_held
+
+	# 3. Step platformer physics
+	var phys: Dictionary = PodPlatformerRules.step_pod_physics(
+		position,
+		velocity,
+		on_ground,
+		coyote_timer,
+		jump_buffer_timer,
+		left_held,
+		right_held,
+		jump_held,
+		jump_just_pressed,
+		is_stunned(),
+		platforms,
+		dt,
+	)
+	position = phys["pos"] as Vector2
+	velocity = phys["vel"] as Vector2
+	on_ground = bool(phys["on_ground"])
+	coyote_timer = float(phys["coyote_timer"])
+	jump_buffer_timer = float(phys["jump_buffer_timer"])
+
+	if bool(phys["jumped"]):
+		pod_jumped.emit(self, get_seat_pid(PodPlatformerRules.ROLE_JUMP))
+
+	# 4. Auto-face toward the nearest target (locked while actively aiming so the ray never flips mid-aim)
+	if not is_aiming and not is_stunned():
+		_update_auto_face(target_positions, left_held, right_held)
+
+	# 5. Recharge missing swords (5.0s per sword, Qi forming animation in that slot)
+	for s: SwordSlot in sword_slots:
+		if s.ready_pop > 0.0:
+			s.ready_pop = maxf(0.0, s.ready_pop - dt * 3.2)
+		if not s.is_ready:
+			s.recharge_elapsed += dt
+			if s.recharge_elapsed >= PodPlatformerRules.SWORD_RECHARGE_SEC:
+				s.is_ready = true
+				s.recharge_elapsed = 0.0
+				s.ready_pop = 1.0
+
+	# 6. Aiming ray & sword firing
+	if is_stunned():
+		is_aiming = false
+		highlighted_slot_idx = -1
+	else:
+		if shoot_just_pressed:
+			if ready_sword_count() > 0:
+				is_aiming = true
+				aim_elev_deg = PodPlatformerRules.AIM_START_ELEV_DEG
+				aim_sweep_dir = 1.0
+				highlighted_slot_idx = _pick_next_fire_slot()
+			else:
+				_empty_shake_timer = 0.30
+				empty_shoot_clicked.emit(self, get_seat_pid(PodPlatformerRules.ROLE_SHOOT))
+
+		if is_aiming:
+			if shoot_held and ready_sword_count() > 0:
+				# Ensure highlighted slot stays valid
+				if highlighted_slot_idx < 0 or not sword_slots[highlighted_slot_idx].is_ready:
+					highlighted_slot_idx = _pick_next_fire_slot()
+				var sweep: Dictionary = PodPlatformerRules.step_aim_sweep(aim_elev_deg, aim_sweep_dir, dt)
+				aim_elev_deg = float(sweep["elev_deg"])
+				aim_sweep_dir = float(sweep["sweep_dir"])
+			elif shoot_just_released or not shoot_held:
+				_fire_highlighted_sword()
+			else:
+				is_aiming = false
+				highlighted_slot_idx = -1
+
+	# 7. Orbit swords around lion head ONLY when NOT aiming
+	if not is_aiming:
+		orbit_phase = fmod(orbit_phase + PodPlatformerRules.SWORD_ORBIT_SPEED * dt, TAU)
+
+	_update_character_visuals()
+	_queue_overlay_redraw()
+
+
+func _fire_highlighted_sword() -> void:
+	is_aiming = false
+	var fire_idx: int = highlighted_slot_idx
+	if fire_idx < 0 or fire_idx >= sword_slots.size() or not sword_slots[fire_idx].is_ready:
+		fire_idx = _pick_next_fire_slot()
+	highlighted_slot_idx = -1
+	if fire_idx < 0:
+		return
+
+	var slot: SwordSlot = sword_slots[fire_idx]
+	var launch_pos: Vector2 = get_sword_slot_world_pos(fire_idx)
+	var dir: Vector2 = get_aim_direction()
+	slot.is_ready = false
+	slot.recharge_elapsed = 0.0
+	slot.ready_pop = 0.0
+
+	sword_fired.emit(self, launch_pos, dir, get_seat_pid(PodPlatformerRules.ROLE_SHOOT))
+
+
+func _pick_next_fire_slot() -> int:
+	# Prefer the ready sword farthest forward in facing_dir so launch looks crisp.
+	var best_idx: int = -1
+	var best_forward: float = -INF
+	for s: SwordSlot in sword_slots:
+		if not s.is_ready:
+			continue
+		var lp: Vector2 = get_sword_slot_local_pos(s.index)
+		var forward_score: float = lp.x * float(facing_dir)
+		if forward_score > best_forward:
+			best_forward = forward_score
+			best_idx = s.index
+	return best_idx
+
+
+func _update_auto_face(target_positions: Array[Vector2], left_held: bool, right_held: bool) -> void:
+	var move_dir: int = (1 if right_held else 0) - (1 if left_held else 0)
+	# Use pod center at head height as a stable pivot so flipping never shifts the reference point.
+	var pivot: Vector2 = position + Vector2(0.0, PodPlatformerRules.HEAD_OFFSET_Y)
+	var decision: Dictionary = PodPlatformerRules.choose_auto_face_direction(
+		pivot,
+		facing_dir,
+		target_positions,
+		move_dir,
+		_auto_face_cooldown,
+	)
+	facing_dir = int(decision["facing_dir"])
+	if bool(decision["flipped"]):
+		_auto_face_cooldown = PodPlatformerRules.AUTO_FACE_FLIP_COOLDOWN_SEC
+
+
+func _is_role_held(role_idx: int, held_map: Dictionary) -> bool:
+	var pid: int = get_seat_pid(role_idx)
+	if pid < 0:
+		return false
+	return bool(held_map.get(pid, false))
+
+
+# ---------------------------------------------------------------------------
+# Visuals & Drawing
+# ---------------------------------------------------------------------------
+
+func _build_visuals() -> void:
+	for child: Node in get_children():
+		child.queue_free()
+	seat_characters.clear()
+
+	_chars_root = Node2D.new()
+	_chars_root.name = "Characters"
+	add_child(_chars_root)
+
+	for i: int in range(4):
+		var ch: PartyCharacter = CHARACTER_SCENE.instantiate() as PartyCharacter
+		ch.name = "Seat_%d" % i
+		var p: Player = seat_players[i]
+		if p != null:
+			p.apply_to_character(ch, _hat_texture)
+		else:
+			ch.player_color = Color.WHITE
+		ch.player_number = 0
+		ch.scale = Vector2(0.32, 0.32)
+		ch.position = Vector2(PodPlatformerRules.SEAT_X_OFFSETS[i], 0.0)
+		ch.play_anim(&"idle")
+		_chars_root.add_child(ch)
+		seat_characters.append(ch)
+
+	# Translucent lion costume + swords + aiming ray + stun stars drawn ABOVE characters
+	_overlay_canvas = OverlayCanvas.new()
+	_overlay_canvas.name = "LionAndWeaponsOverlay"
+	_overlay_canvas.owner_rig = self
+	add_child(_overlay_canvas)
+
+
+func _update_character_visuals() -> void:
+	var target_anim: StringName = &"idle"
+	if is_stunned():
+		target_anim = &"flail"
+	elif not on_ground:
+		target_anim = &"jump" if velocity.y < 0.0 else &"fall"
+	elif absf(velocity.x) > 35.0:
+		target_anim = &"run"
+
+	var slump_y: float = 10.0 if (is_stunned() and on_ground) else 0.0
+	var slump_sc_y: float = 0.27 if (is_stunned() and on_ground) else 0.32
+
+	for i: int in range(seat_characters.size()):
+		var ch: PartyCharacter = seat_characters[i]
+		if ch == null:
+			continue
+		ch.position = Vector2(PodPlatformerRules.SEAT_X_OFFSETS[i], slump_y)
+		ch.scale = Vector2(0.32, slump_sc_y)
+		ch.set_facing(facing_dir < 0)
+		if ch.body_sprite != null and ch.body_sprite.animation != target_anim:
+			ch.play_anim(target_anim)
+
+
+func _queue_overlay_redraw() -> void:
+	if _overlay_canvas != null:
+		_overlay_canvas.queue_redraw()
+
+
+func _draw_foreground_overlay(canvas: Node2D) -> void:
+	# 1. Subtle ground contact shadow
+	if on_ground:
+		canvas.draw_rect(Rect2(-PodPlatformerRules.POD_HALF_W * 0.85, -4.0, PodPlatformerRules.POD_WIDTH * 0.85, 8.0), Color(0.08, 0.09, 0.12, 0.22), true)
+
+	# 2. Translucent Chinese lion dance vehicle overlay over all 4 characters + pod hat on the lion's head
+	var lion_tex: Texture2D = TEX_LION_STUNNED if is_stunned() else TEX_LION_VEHICLE
+	var lion_w: float = 204.0
+	var lion_h: float = 115.0
+	var bob_y: float = sin(_elapsed * 12.0) * 3.0 if (absf(velocity.x) > 35.0 and on_ground and not is_stunned()) else 0.0
+	var center_y: float = -lion_h * 0.5 + 4.0 + bob_y
+	var flip_x: float = 1.0 if facing_dir >= 0 else -1.0
+	if lion_tex != null:
+		canvas.draw_set_transform(Vector2(0.0, center_y), 0.0, Vector2(flip_x, 1.0))
+		canvas.draw_texture_rect(lion_tex, Rect2(-lion_w * 0.5, -lion_h * 0.5, lion_w, lion_h), false, Color.WHITE)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	if _hat_texture != null:
+		var hat_sz: float = 48.0
+		var head_top_y: float = (center_y - 26.0) if (is_stunned() and on_ground) else (center_y - 47.0)
+		var head_hat_pos: Vector2 = Vector2(64.0 * flip_x, head_top_y)
+		var hat_tilt: float = (0.24 * flip_x) if is_stunned() else (sin(_elapsed * 12.0) * 0.05 if absf(velocity.x) > 35.0 else 0.0)
+		canvas.draw_set_transform(head_hat_pos, hat_tilt, Vector2(flip_x, 1.0))
+		canvas.draw_texture_rect(_hat_texture, Rect2(-hat_sz * 0.5, -hat_sz * 0.85, hat_sz, hat_sz), false, Color.WHITE)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 3. Crisp role micro-badges under the 4 seats so every player spots their role at a glance
+	for i: int in range(4):
+		var sx: float = PodPlatformerRules.SEAT_X_OFFSETS[i]
+		var p: Player = seat_players[i]
+		var badge_col: Color = p.color if p != null else Color.WHITE
+		var pill_rect: Rect2 = Rect2(sx - 13.0, 2.0, 26.0, 18.0)
+		canvas.draw_rect(pill_rect, badge_col, true)
+		canvas.draw_rect(pill_rect, INK_DARK, false, 2.0)
+		canvas.draw_string(
+			FONT_BOLD,
+			Vector2(sx - 13.0, 16.0),
+			PodPlatformerRules.ROLE_LABELS[i],
+			HORIZONTAL_ALIGNMENT_CENTER,
+			26.0,
+			12,
+			Color.WHITE,
+		)
+
+	# 4. Compact pod hat & ID tag floating just above the lion spine
+	var tag_y: float = -114.0 if not (is_stunned() and on_ground) else -96.0
+	var tag_pill: Rect2 = Rect2(-36.0, tag_y - 17.0, 72.0, 26.0)
+	canvas.draw_rect(tag_pill, Color(0.11, 0.12, 0.16, 0.78), true)
+	canvas.draw_rect(tag_pill, GOLD_GLOW, false, 1.8)
+	if _hat_texture != null:
+		canvas.draw_texture_rect(_hat_texture, Rect2(-32.0, tag_y - 16.0, 24.0, 24.0), false, Color.WHITE)
+	canvas.draw_string(
+		FONT_BOLD,
+		Vector2(-4.0, tag_y + 2.0),
+		"P%d" % pod_id,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		38.0,
+		15,
+		Color.WHITE,
+	)
+
+	# 5. Sweeping aiming ray (when holding Shoot with >= 1 sword ready)
+	if is_aiming and ready_sword_count() > 0:
+		_draw_aiming_ray(canvas)
+
+	# 6. 3 Floating sword slots (ready swords OR Qi-forming recharge animation)
+	_draw_sword_slots(canvas)
+
+	# 7. Stun stars halo & 2.0s countdown bar when stunned
+	if is_stunned():
+		_draw_stun_overlay(canvas)
+
+
+func _draw_aiming_ray(canvas: Node2D) -> void:
+	var origin: Vector2 = get_head_local_pos()
+	var dir: Vector2 = get_aim_direction()
+	var max_len: float = PodPlatformerRules.AIM_RAY_LENGTH
+	var ray_len: float = PodPlatformerRules.clip_ray_to_platforms(position + origin, dir, max_len, _cached_platforms)
+	var clipped: bool = ray_len < max_len - 2.0
+
+	# Soft outer beam glow
+	canvas.draw_line(origin, origin + dir * ray_len, Color(RAY_COLOR.r, RAY_COLOR.g, RAY_COLOR.b, 0.24), 12.0, true)
+
+	# Crisp animated dashed core ray
+	var dash_len: float = 22.0
+	var gap_len: float = 14.0
+	var step: float = dash_len + gap_len
+	var scroll: float = fmod(_elapsed * 180.0, step)
+	var dist: float = scroll
+	while dist < ray_len:
+		var seg_end: float = minf(dist + dash_len, ray_len)
+		var alpha: float = clampf(1.0 - (dist / maxf(1.0, max_len)) * 0.45, 0.35, 0.96)
+		canvas.draw_line(
+			origin + dir * dist,
+			origin + dir * seg_end,
+			Color(1.0, 0.96, 0.62, alpha),
+			4.0,
+			true,
+		)
+		dist += step
+
+	# Directional arrowhead at mid-ray and tip (or blocked impact dot if clipped by a platform)
+	if ray_len > 60.0:
+		for frac: float in [0.45, 0.98]:
+			var tip: Vector2 = origin + dir * (ray_len * frac)
+			var perp: Vector2 = Vector2(-dir.y, dir.x)
+			var back: Vector2 = tip - dir * 16.0
+			canvas.draw_line(tip, back + perp * 9.0, GOLD_GLOW, 3.5, true)
+			canvas.draw_line(tip, back - perp * 9.0, GOLD_GLOW, 3.5, true)
+	if clipped:
+		canvas.draw_circle(origin + dir * ray_len, 6.5, Color(1.0, 0.50, 0.35, 0.92))
+
+
+func _draw_sword_slots(canvas: Node2D) -> void:
+	var aim_dir: Vector2 = get_aim_direction()
+	var aim_angle: float = aim_dir.angle()
+	var shake_x: float = sin(_elapsed * 52.0) * 5.0 if _empty_shake_timer > 0.0 else 0.0
+
+	for s: SwordSlot in sword_slots:
+		var slot_pos: Vector2 = get_sword_slot_local_pos(s.index) + Vector2(shake_x, 0.0)
+		if s.is_ready:
+			var is_hl: bool = is_aiming and (s.index == highlighted_slot_idx)
+			var draw_pos: Vector2 = slot_pos + (aim_dir * 9.0 if is_hl else Vector2.ZERO)
+
+			var rot: float
+			var flip_y: float
+			if is_aiming:
+				rot = aim_angle
+				flip_y = -1.0 if aim_dir.x < 0.0 else 1.0
+			else:
+				var gentle_tilt: float = sin(_elapsed * 2.8 + float(s.index) * 2.1) * 0.11
+				if facing_dir >= 0:
+					rot = gentle_tilt
+					flip_y = 1.0
+				else:
+					rot = PI - gentle_tilt
+					flip_y = -1.0
+
+			var pop_scale: float = 1.0 + s.ready_pop * 0.25
+			var sc: float = (1.20 if is_hl else 0.96) * pop_scale
+			var sw_w: float = 68.0 * sc
+			var sw_h: float = sw_w * (96.0 / 256.0)
+
+			# Highlight aura behind the next sword to be fired
+			if is_hl:
+				var pulse: float = 0.72 + 0.28 * sin(_elapsed * 14.0)
+				canvas.draw_circle(draw_pos, 26.0, Color(GOLD_GLOW.r, GOLD_GLOW.g, GOLD_GLOW.b, 0.34 * pulse))
+				canvas.draw_arc(draw_pos, 27.0, 0.0, TAU, 20, Color(1.0, 0.96, 0.65, 0.90 * pulse), 3.0, true)
+
+			var mod: Color = Color(1.22, 1.18, 0.96, 1.0) if is_hl else (Color(0.84, 0.86, 0.92, 0.86) if is_aiming else Color.WHITE)
+			canvas.draw_set_transform(draw_pos, rot, Vector2(1.0, flip_y))
+			if TEX_SWORD_IDLE != null:
+				canvas.draw_texture_rect(TEX_SWORD_IDLE, Rect2(-sw_w * 0.5, -sw_h * 0.5, sw_w, sw_h), false, mod)
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			# 5-second Qi forming animation at the circling slot position
+			var progress: float = clampf(s.recharge_elapsed / PodPlatformerRules.SWORD_RECHARGE_SEC, 0.0, 1.0)
+			var qi_tex: Texture2D = TEX_QI_01
+			if progress >= 0.66:
+				qi_tex = TEX_QI_03
+			elif progress >= 0.33:
+				qi_tex = TEX_QI_02
+			var qi_size: float = lerpf(28.0, 48.0, progress)
+			var spin: float = _elapsed * (2.6 + progress * 3.2) if progress < 0.66 else (0.0 if facing_dir >= 0 else PI)
+			var flip_y_qi: float = -1.0 if (progress >= 0.66 and facing_dir < 0) else 1.0
+			canvas.draw_set_transform(slot_pos, spin, Vector2(1.0, flip_y_qi))
+			if qi_tex != null:
+				canvas.draw_texture_rect(qi_tex, Rect2(-qi_size * 0.5, -qi_size * 0.5, qi_size, qi_size), false, Color(1.0, 1.0, 1.0, 0.88))
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+			# Crisp Qi recharge progress arc around the forming orb
+			var arc_r: float = 18.0
+			canvas.draw_arc(slot_pos, arc_r, 0.0, TAU, 18, Color(0.10, 0.14, 0.20, 0.45), 3.0, true)
+			canvas.draw_arc(slot_pos, arc_r, -PI * 0.5, -PI * 0.5 + TAU * progress, 20, QI_CYAN if progress < 0.75 else GOLD_GLOW, 3.2, true)
+
+
+func _draw_stun_overlay(canvas: Node2D) -> void:
+	var halo_pos: Vector2 = Vector2(0.0, -86.0 if on_ground else -108.0)
+	var wobble: float = sin(_elapsed * 10.0) * 0.16
+	if TEX_STUN_STARS != null:
+		canvas.draw_set_transform(halo_pos, wobble, Vector2(1.0, 1.0))
+		canvas.draw_texture_rect(TEX_STUN_STARS, Rect2(-52.0, -24.0, 104.0, 48.0), false, Color.WHITE)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 2.0s stun duration bar
+	var frac: float = clampf(stun_timer / PodPlatformerRules.STUN_DURATION_SEC, 0.0, 1.0)
+	var bar_w: float = 78.0
+	var bar_rect: Rect2 = Rect2(-bar_w * 0.5, halo_pos.y - 26.0, bar_w, 9.0)
+	canvas.draw_rect(bar_rect, Color(0.10, 0.10, 0.14, 0.85), true)
+	canvas.draw_rect(Rect2(bar_rect.position + Vector2(1.5, 1.5), Vector2((bar_w - 3.0) * frac, 6.0)), GOLD_GLOW, true)
+	canvas.draw_rect(bar_rect, INK_DARK, false, 2.0)
