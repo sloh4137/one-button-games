@@ -34,3 +34,28 @@ Replace any `placeholder` PNG below with your Affinity by Canva export under the
 | Stun stars halo | `game/art/objects/pod_stun_stars.png` | 256×128 | placeholder | Spinning stars shown above a pod while stunned for 2 seconds |
 | Stage 6 Title Card | `game/art/ui/pod_target_arena_title_card.png` | 800×600 | placeholder | Shown on the mini-game intro screen |
 | Stage 6 Menu Icon | `game/art/ui/pod_target_arena_icon.png` | 400×300 | placeholder | Shown on the Free Play menu card |
+
+## Stage 7 — Pill-Refining Platform Waves (G12a)
+
+| Asset | Path | Canvas Size | Status | Notes |
+|---|---|---|---|---|
+| Pill-refining arena background | `game/art/background/waves_arena_bg.png` | 1920×1080 *(3840×2160 final)* | placeholder | Wuxia alchemy pavilion courtyard backdrop |
+| Instructor refining pose | `game/art/objects/waves_instructor_refine.png` | 256×256 | placeholder | Instructor meditating/channeling Qi in the middle of the arena |
+| Alchemy cauldron / pot | `game/art/objects/waves_cauldron.png` | 256×256 | placeholder | Pill-refining cauldron sitting in front of the instructor |
+| Spirit herb 1 (jade leaf) | `game/art/objects/waves_herb_01.png` | 128×128 | placeholder | Surrounds instructor & flies into the pot as part of the countdown |
+| Spirit herb 2 (golden lotus) | `game/art/objects/waves_herb_02.png` | 128×128 | placeholder | Surrounds instructor & flies into the pot as part of the countdown |
+| Spirit herb 3 (ginseng root) | `game/art/objects/waves_herb_03.png` | 128×128 | placeholder | Surrounds instructor & flies into the pot as part of the countdown |
+| Spirit herb 4 (spirit berry) | `game/art/objects/waves_herb_04.png` | 128×128 | placeholder | Surrounds instructor & flies into the pot as part of the countdown |
+| Teleport portal (frame 1) | `game/art/objects/waves_portal_01.png` | 256×256 | placeholder | 1-second monster spawn portal opening |
+| Teleport portal (frame 2) | `game/art/objects/waves_portal_02.png` | 256×256 | placeholder | 1-second monster spawn portal swirling |
+| Teleport portal (frame 3) | `game/art/objects/waves_portal_03.png` | 256×256 | placeholder | Portal flash right as the monster winks into existence |
+| Ground jumping monster (frame 1) | `game/art/objects/waves_enemy_ground_01.png` | 256×256 | placeholder | Slow-moving ground enemy crouched / landing |
+| Ground jumping monster (frame 2) | `game/art/objects/waves_enemy_ground_02.png` | 256×256 | placeholder | Slow-moving ground enemy mid-jump |
+| Fast flying monster (frame 1) | `game/art/objects/waves_enemy_flying_01.png` | 256×256 | placeholder | Fast-moving flying enemy wings up (spawns less often) |
+| Fast flying monster (frame 2) | `game/art/objects/waves_enemy_flying_02.png` | 256×256 | placeholder | Fast-moving flying enemy wings down |
+| Monster defeat burst | `game/art/objects/waves_enemy_defeat.png` | 256×256 | placeholder | Banish flash when a pod kills a monster |
+| Purifying pill success (frame 1) | `game/art/objects/waves_pill_success_01.png` | 384×384 | placeholder | Pill emerging from cauldron once the last monster falls |
+| Purifying pill success (frame 2) | `game/art/objects/waves_pill_success_02.png` | 384×384 | placeholder | Purifying pill rising with golden rays |
+| Purifying pill success (frame 3) | `game/art/objects/waves_pill_success_03.png` | 384×384 | placeholder | Purifying pill complete celebration frame |
+| Stage 7 Title Card | `game/art/ui/pod_arena_waves_title_card.png` | 800×600 | placeholder | Shown on the mini-game intro screen |
+| Stage 7 Menu Icon | `game/art/ui/pod_arena_waves_icon.png` | 400×300 | placeholder | Shown on the Free Play menu card |
