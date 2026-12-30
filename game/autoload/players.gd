@@ -13,20 +13,20 @@ const MAX_PODS: int = 8
 const SLOTS_PER_POD: int = 4
 const HOST_SLOT: int = 32
 
-## 12 strong, TV-readable colors (incorporating art/palette.html).
+## 12 strong, TV-readable colors (synced with art/palette.html).
 const COLOR_PALETTE: Array[Dictionary] = [
 	{"id": "burnt_tangerine", "name": "Burnt Tangerine", "hex": "#ca3c25"},
-	{"id": "light_caramel", "name": "Light Caramel", "hex": "#e6aa68"},
-	{"id": "marigold", "name": "Marigold", "hex": "#e2b629"},
+	{"id": "apricot_orange", "name": "Apricot Orange", "hex": "#ec8b3a"},
+	{"id": "buttercup_gold", "name": "Buttercup Gold", "hex": "#f2d044"},
 	{"id": "sage_green", "name": "Sage Green", "hex": "#7fb069"},
-	{"id": "hunter_green", "name": "Hunter Green", "hex": "#2a5831"},
-	{"id": "teal", "name": "Teal", "hex": "#2b8a89"},
+	{"id": "hunter_green", "name": "Hunter Green", "hex": "#2e6b3a"},
+	{"id": "deep_teal", "name": "Deep Teal", "hex": "#259696"},
 	{"id": "rich_cerulean", "name": "Rich Cerulean", "hex": "#4d7298"},
-	{"id": "royal_violet", "name": "Royal Violet", "hex": "#7a5195"},
-	{"id": "rich_grape", "name": "Rich Grape", "hex": "#442b48"},
-	{"id": "berry_pink", "name": "Berry Pink", "hex": "#d45c84"},
-	{"id": "saddle_brown", "name": "Saddle Brown", "hex": "#7d451b"},
-	{"id": "night_bordeaux", "name": "Night Bordeaux", "hex": "#5e0b15"},
+	{"id": "royal_violet", "name": "Royal Violet", "hex": "#7a4c9e"},
+	{"id": "soft_lilac", "name": "Soft Lilac", "hex": "#c28ee0"},
+	{"id": "berry_pink", "name": "Berry Pink", "hex": "#e0628d"},
+	{"id": "saddle_brown", "name": "Saddle Brown", "hex": "#8b4f23"},
+	{"id": "pale_slate", "name": "Pale Slate", "hex": "#a4a5ae"},
 ]
 
 ## 10 hats (8 pods + 2 spares so the host always has choices).

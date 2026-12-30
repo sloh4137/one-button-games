@@ -22,13 +22,13 @@ const HOST_WARN_COLOR: Color = Color("#ca3c25")
 ## Accent color per pod (drawn from game/art/palette.html).
 const POD_COLORS: Array[Color] = [
 	Color("#ca3c25"),  # Pod 1: Burnt Tangerine
-	Color("#e6aa68"),  # Pod 2: Light Caramel
+	Color("#ec8b3a"),  # Pod 2: Apricot Orange
 	Color("#7fb069"),  # Pod 3: Sage Green
 	Color("#4d7298"),  # Pod 4: Rich Cerulean
-	Color("#442b48"),  # Pod 5: Rich Grape
-	Color("#2a5831"),  # Pod 6: Hunter Green
-	Color("#7d451b"),  # Pod 7: Saddle Brown
-	Color("#5e0b15"),  # Pod 8: Night Bordeaux
+	Color("#7a4c9e"),  # Pod 5: Royal Violet
+	Color("#2e6b3a"),  # Pod 6: Hunter Green
+	Color("#8b4f23"),  # Pod 7: Saddle Brown
+	Color("#e0628d"),  # Pod 8: Berry Pink
 ]
 
 const HOST_ACTION_DEFS: Array[Dictionary] = [

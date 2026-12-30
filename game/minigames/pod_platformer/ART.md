@@ -61,3 +61,26 @@ Replace any `placeholder` PNG below with your Affinity by Canva export under the
 | Instructor heart (empty / lost) | `game/art/objects/waves_heart_empty.png` | 128×128 | placeholder | Empty cracked heart after a monster hits the instructor |
 | Stage 7 Title Card | `game/art/ui/pod_arena_waves_title_card.png` | 800×600 | placeholder | Shown on the mini-game intro screen |
 | Stage 7 Menu Icon | `game/art/ui/pod_arena_waves_icon.png` | 400×300 | placeholder | Shown on the Free Play menu card |
+
+## Stage 8 — Giant Monster Boss Fight (G12b)
+
+| Asset | Path | Canvas Size | Status | Notes |
+|---|---|---|---|---|
+| Boss chamber background | `game/art/background/boss_arena_bg.png` | 1920×1080 *(3840×2160 final)* | placeholder | Corrupted wuxia temple chamber with left/right pillars framing the central 3×3 grid |
+| Giant monster boss (idle) | `game/art/objects/boss_monster_idle.png` | 640×420 | placeholder | Giant monster looming above the 3×3 grid |
+| Giant monster boss (attacking) | `game/art/objects/boss_monster_attack.png` | 640×420 | placeholder | Giant monster channeling Row/Column Qi waves or summoning minions |
+| Giant monster boss (roaring) | `game/art/objects/boss_monster_roar.png` | 640×420 | placeholder | Giant monster roaring when spitting out the pill (Phases 1 & 2) or on defeat |
+| Giant monster boss (stunned / pill clash) | `game/art/objects/boss_monster_stunned.png` | 640×420 | placeholder | Giant monster staggered open-mouthed while players mash to feed it the Purifying Pill |
+| Peaceful giant player character | `game/art/objects/boss_monster_peaceful.png` | 512×512 | placeholder | Purified giant friendly blob after the 3rd Purifying Pill works |
+| Moving Qi Node (Phase 1) | `game/art/objects/boss_qi_node.png` | 192×192 | placeholder | Single-hit drifting Qi Node |
+| Armored Qi Node (Phases 2 & 3) | `game/art/objects/boss_qi_node_armored.png` | 192×192 | placeholder | 2-hit armored drifting Qi Node (intact) |
+| Cracked Qi Node (Phases 2 & 3) | `game/art/objects/boss_qi_node_cracked.png` | 192×192 | placeholder | 1 HP remaining after 1st hit (regenerates armor after 5s in Phase 3) |
+| Qi Node break burst | `game/art/objects/boss_qi_node_break.png` | 192×192 | placeholder | Shatter flash when a Qi Node breaks |
+| Horizontal Qi wave (Row Attack) | `game/art/objects/boss_qi_wave_h.png` | 512×170 | placeholder | Surging purple Qi flooding an entire row after the 1.5s telegraph |
+| Vertical Qi wave (Column Attack) | `game/art/objects/boss_qi_wave_v.png` | 240×512 | placeholder | Surging purple Qi flooding an entire column after the 1.5s telegraph |
+| Homing minion (frame 1) | `game/art/objects/boss_minion_01.png` | 192×192 | placeholder | Boss minion drifting toward the closest living pod (frame 1) |
+| Homing minion (frame 2) | `game/art/objects/boss_minion_02.png` | 192×192 | placeholder | Boss minion drifting toward the closest living pod (frame 2) |
+| Golden Revival Lotus | `game/art/objects/boss_golden_lotus.png` | 192×192 | placeholder | Rare 5-second lotus spawning every 30s in Phases 2 & 3 to revive 1 ghost pod |
+| Purifying Cultivation Pill | `game/art/objects/boss_purifying_pill.png` | 256×256 | placeholder | Giant glowing pill shoved into the monster during the mash minigame |
+| Stage 8 Title Card | `game/art/ui/pod_arena_boss_title_card.png` | 800×600 | placeholder | Shown on the mini-game intro screen |
+| Stage 8 Menu Icon | `game/art/ui/pod_arena_boss_icon.png` | 400×300 | placeholder | Shown on the Free Play menu card |
