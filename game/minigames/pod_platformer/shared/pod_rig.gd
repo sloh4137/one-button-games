@@ -22,6 +22,7 @@ extends Node2D
 signal sword_fired(pod: PodRig, origin_pos: Vector2, direction: Vector2, shooter_pid: int)
 signal pod_jumped(pod: PodRig, jumper_pid: int)
 signal empty_shoot_clicked(pod: PodRig, shooter_pid: int)
+signal ghost_note_pressed(pod: PodRig, seat_idx: int, pid: int)
 
 const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")
 const FONT_BOLD: Font = preload("res://art/fonts/sour_gummy_bold.tres")
@@ -33,6 +34,10 @@ const TEX_QI_01: Texture2D = preload("res://art/objects/pod_sword_qi_01.png")
 const TEX_QI_02: Texture2D = preload("res://art/objects/pod_sword_qi_02.png")
 const TEX_QI_03: Texture2D = preload("res://art/objects/pod_sword_qi_03.png")
 const TEX_STUN_STARS: Texture2D = preload("res://art/objects/pod_stun_stars.png")
+const TEX_HEART_FULL: Texture2D = preload("res://art/objects/waves_heart_full.png")
+const TEX_HEART_EMPTY: Texture2D = preload("res://art/objects/waves_heart_empty.png")
+
+const GHOST_NOTE_SYMBOLS: Array[String] = ["♪", "♫", "♬", "♪ ♫"]
 
 const INK_DARK: Color = Color(0.11, 0.12, 0.16, 1.0)
 const GOLD_GLOW: Color = Color(1.0, 0.88, 0.34, 1.0)
@@ -81,9 +86,19 @@ var highlighted_slot_idx: int = -1
 ## Stun state (2.0s on rival sword hit).
 var stun_timer: float = 0.0
 
-## Previous-frame button edges for jump & shoot.
+## Optional hearts, post-hit invulnerability, and Ghost state (used by Stage 8 Boss Fight).
+var max_hearts: int = 0
+var hearts: int = 0
+var invuln_timer: float = 0.0
+var is_ghost: bool = false
+var play_bounds_x: Vector2 = Vector2(PodPlatformerRules.ARENA_LEFT_X, PodPlatformerRules.ARENA_RIGHT_X)
+
+## Previous-frame button edges for jump, shoot, and per-seat ghost notes.
 var _prev_jump_held: bool = false
 var _prev_shoot_held: bool = false
+var _prev_seat_held: Array[bool] = [false, false, false, false]
+var _ghost_bubbles: Array[Dictionary] = []
+var _ghost_note_counter: int = 0
 
 ## Visual animation state.
 var _elapsed: float = 0.0
@@ -138,10 +153,16 @@ func reset_state(start_pos: Vector2, initial_facing: int = 1) -> void:
 	aim_sweep_dir = 1.0
 	highlighted_slot_idx = -1
 	stun_timer = 0.0
+	invuln_timer = 0.0
+	is_ghost = false
+	if max_hearts > 0:
+		hearts = max_hearts
 	_empty_shake_timer = 0.0
 	_auto_face_cooldown = 0.0
 	_prev_jump_held = false
 	_prev_shoot_held = false
+	_prev_seat_held = [false, false, false, false]
+	_ghost_bubbles.clear()
 	for s: SwordSlot in sword_slots:
 		s.is_ready = true
 		s.recharge_elapsed = 0.0
@@ -152,6 +173,146 @@ func reset_state(start_pos: Vector2, initial_facing: int = 1) -> void:
 
 func is_stunned() -> bool:
 	return stun_timer > 0.0
+
+
+func configure_hearts(p_max_hearts: int) -> void:
+	max_hearts = maxi(0, p_max_hearts)
+	hearts = max_hearts
+	invuln_timer = 0.0
+	is_ghost = false
+	_ghost_bubbles.clear()
+	_update_character_visuals()
+	_queue_overlay_redraw()
+
+
+## Applies `amount` heart damage (respects ghost state and post-hit invuln frames).
+## Returns { "damaged": bool, "became_ghost": bool, "hearts_left": int }.
+func take_damage(amount: int = 1, p_invuln_sec: float = 1.5) -> Dictionary:
+	if is_ghost or invuln_timer > 0.0 or max_hearts <= 0 or amount <= 0:
+		return {"damaged": false, "became_ghost": false, "hearts_left": hearts}
+	hearts = maxi(0, hearts - amount)
+	var became_ghost: bool = false
+	if hearts <= 0:
+		is_ghost = true
+		became_ghost = true
+		invuln_timer = 0.0
+		is_aiming = false
+		highlighted_slot_idx = -1
+		stun_timer = 0.0
+		velocity = Vector2(0.0, maxf(0.0, velocity.y))
+		on_ground = position.y >= PodPlatformerRules.GROUND_Y - 1.0
+		_prev_seat_held = [false, false, false, false]
+	else:
+		invuln_timer = maxf(0.0, p_invuln_sec)
+	_update_character_visuals()
+	_queue_overlay_redraw()
+	return {"damaged": true, "became_ghost": became_ghost, "hearts_left": hearts}
+
+
+## Revives a ghost pod back into living combat (e.g., via Golden Revival Lotus).
+func revive_from_ghost(p_hearts: int = 1, p_invuln_sec: float = 2.0) -> bool:
+	if not is_ghost:
+		return false
+	is_ghost = false
+	hearts = clampi(p_hearts, 1, maxi(1, max_hearts))
+	invuln_timer = maxf(0.0, p_invuln_sec)
+	velocity = Vector2.ZERO
+	on_ground = position.y >= PodPlatformerRules.GROUND_Y - 1.0
+	is_aiming = false
+	highlighted_slot_idx = -1
+	stun_timer = 0.0
+	_ghost_bubbles.clear()
+	_prev_jump_held = false
+	_prev_shoot_held = false
+	_prev_seat_held = [false, false, false, false]
+	for s: SwordSlot in sword_slots:
+		s.is_ready = true
+		s.recharge_elapsed = 0.0
+		s.ready_pop = 1.0
+	_update_character_visuals()
+	_queue_overlay_redraw()
+	return true
+
+
+## Steps a ghost pod: lion settles onto the ground, ghost characters hover above it,
+## and every button press emits a musical note + pops a music-note-only dialogue box!
+func step_ghost(delta: float, held_map: Dictionary) -> void:
+	var dt: float = clampf(delta, 0.0, 0.05)
+	_elapsed += dt
+	is_aiming = false
+	highlighted_slot_idx = -1
+
+	# Gently settle the translucent lion straight down until it touches GROUND_Y
+	if position.y < PodPlatformerRules.GROUND_Y:
+		velocity.x = move_toward(velocity.x, 0.0, 1200.0 * dt)
+		velocity.y = minf(PodPlatformerRules.MAX_FALL_SPEED * 0.65, velocity.y + PodPlatformerRules.GRAVITY * 0.72 * dt)
+		position += velocity * dt
+		position.x = clampf(position.x, play_bounds_x.x + PodPlatformerRules.POD_HALF_W, play_bounds_x.y - PodPlatformerRules.POD_HALF_W)
+		if position.y >= PodPlatformerRules.GROUND_Y:
+			position.y = PodPlatformerRules.GROUND_Y
+			velocity = Vector2.ZERO
+			on_ground = true
+	else:
+		position.y = PodPlatformerRules.GROUND_Y
+		velocity = Vector2.ZERO
+		on_ground = true
+
+	# Detect per-seat button presses -> emit ghost_note_pressed + spawn music-note dialogue box
+	for i: int in range(4):
+		var held: bool = _is_role_held(i, held_map)
+		if held and not _prev_seat_held[i]:
+			var pid: int = get_seat_pid(i)
+			if pid >= 0:
+				_spawn_ghost_music_bubble(i)
+				ghost_note_pressed.emit(self, i, pid)
+		_prev_seat_held[i] = held
+
+	_step_ghost_bubbles(dt)
+	_update_character_visuals()
+	_queue_overlay_redraw()
+
+
+## Steps visual idle/bobbing/bubbles while movement is frozen (e.g., Pill Clash or victory).
+func step_frozen(delta: float, held_map: Dictionary = {}) -> void:
+	var dt: float = clampf(delta, 0.0, 0.05)
+	if is_ghost:
+		step_ghost(dt, held_map)
+		return
+	_elapsed += dt
+	is_aiming = false
+	highlighted_slot_idx = -1
+	if invuln_timer > 0.0:
+		invuln_timer = maxf(0.0, invuln_timer - dt)
+	orbit_phase = fmod(orbit_phase + PodPlatformerRules.SWORD_ORBIT_SPEED * dt, TAU)
+	_step_ghost_bubbles(dt)
+	_update_character_visuals()
+	_queue_overlay_redraw()
+
+
+func _spawn_ghost_music_bubble(seat_idx: int) -> void:
+	var sym: String = GHOST_NOTE_SYMBOLS[_ghost_note_counter % GHOST_NOTE_SYMBOLS.size()]
+	_ghost_note_counter += 1
+	var p: Player = seat_players[seat_idx] if (seat_idx >= 0 and seat_idx < seat_players.size()) else null
+	var col: Color = p.color if p != null else QI_CYAN
+	# Keep at most one active bubble per seat (refresh crisply on rapid taps)
+	for j: int in range(_ghost_bubbles.size() - 1, -1, -1):
+		if int(_ghost_bubbles[j]["seat"]) == seat_idx:
+			_ghost_bubbles.remove_at(j)
+	_ghost_bubbles.append({
+		"seat": seat_idx,
+		"symbol": sym,
+		"age": 0.0,
+		"lifetime": 0.95,
+		"color": col,
+	})
+
+
+func _step_ghost_bubbles(dt: float) -> void:
+	for i: int in range(_ghost_bubbles.size() - 1, -1, -1):
+		var b: Dictionary = _ghost_bubbles[i]
+		b["age"] = float(b["age"]) + dt
+		if float(b["age"]) >= float(b["lifetime"]):
+			_ghost_bubbles.remove_at(i)
 
 
 func ready_sword_count() -> int:
@@ -248,9 +409,14 @@ func step_pod(
 	allow_shooting: bool = true,
 ) -> void:
 	var dt: float = clampf(delta, 0.0, 0.05)
+	if is_ghost:
+		step_ghost(dt, held_map)
+		return
 	_elapsed += dt
 	_cached_platforms = platforms
 
+	if invuln_timer > 0.0:
+		invuln_timer = maxf(0.0, invuln_timer - dt)
 	if _empty_shake_timer > 0.0:
 		_empty_shake_timer = maxf(0.0, _empty_shake_timer - dt)
 	if _auto_face_cooldown > 0.0:
@@ -287,6 +453,8 @@ func step_pod(
 		is_stunned(),
 		platforms,
 		dt,
+		play_bounds_x.x,
+		play_bounds_x.y,
 	)
 	position = phys["pos"] as Vector2
 	velocity = phys["vel"] as Vector2
@@ -442,6 +610,20 @@ func _build_visuals() -> void:
 
 
 func _update_character_visuals() -> void:
+	if is_ghost:
+		for i: int in range(seat_characters.size()):
+			var ch: PartyCharacter = seat_characters[i]
+			if ch == null:
+				continue
+			var hover_bob: float = sin(_elapsed * 3.4 + float(i) * 1.4) * 7.0
+			ch.position = Vector2(PodPlatformerRules.SEAT_X_OFFSETS[i], -96.0 + hover_bob)
+			ch.scale = Vector2(0.30, 0.30)
+			ch.modulate = Color(0.80, 0.96, 1.0, 0.70)
+			ch.set_facing(facing_dir < 0)
+			if ch.body_sprite != null and ch.body_sprite.animation != &"idle":
+				ch.play_anim(&"idle")
+		return
+
 	var target_anim: StringName = &"idle"
 	if is_stunned():
 		target_anim = &"flail"
@@ -452,6 +634,7 @@ func _update_character_visuals() -> void:
 
 	var slump_y: float = 10.0 if (is_stunned() and on_ground) else 0.0
 	var slump_sc_y: float = 0.27 if (is_stunned() and on_ground) else 0.32
+	var blink_alpha: float = 0.45 if (invuln_timer > 0.0 and int(floor(_elapsed * 16.0)) % 2 == 0) else 1.0
 
 	for i: int in range(seat_characters.size()):
 		var ch: PartyCharacter = seat_characters[i]
@@ -459,6 +642,7 @@ func _update_character_visuals() -> void:
 			continue
 		ch.position = Vector2(PodPlatformerRules.SEAT_X_OFFSETS[i], slump_y)
 		ch.scale = Vector2(0.32, slump_sc_y)
+		ch.modulate = Color(1.0, 1.0, 1.0, blink_alpha)
 		ch.set_facing(facing_dir < 0)
 		if ch.body_sprite != null and ch.body_sprite.animation != target_anim:
 			ch.play_anim(target_anim)
@@ -470,6 +654,13 @@ func _queue_overlay_redraw() -> void:
 
 
 func _draw_foreground_overlay(canvas: Node2D) -> void:
+	if is_ghost:
+		_draw_ghost_overlay(canvas)
+		return
+
+	var blink_alpha: float = 0.45 if (invuln_timer > 0.0 and int(floor(_elapsed * 16.0)) % 2 == 0) else 1.0
+	var tint_mod: Color = Color(1.0, 1.0, 1.0, blink_alpha)
+
 	# 1. Subtle ground contact shadow
 	if on_ground:
 		canvas.draw_rect(Rect2(-PodPlatformerRules.POD_HALF_W * 0.85, -4.0, PodPlatformerRules.POD_WIDTH * 0.85, 8.0), Color(0.08, 0.09, 0.12, 0.22), true)
@@ -483,7 +674,7 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 	var flip_x: float = 1.0 if facing_dir >= 0 else -1.0
 	if lion_tex != null:
 		canvas.draw_set_transform(Vector2(0.0, center_y), 0.0, Vector2(flip_x, 1.0))
-		canvas.draw_texture_rect(lion_tex, Rect2(-lion_w * 0.5, -lion_h * 0.5, lion_w, lion_h), false, Color.WHITE)
+		canvas.draw_texture_rect(lion_tex, Rect2(-lion_w * 0.5, -lion_h * 0.5, lion_w, lion_h), false, tint_mod)
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	if _hat_texture != null:
@@ -493,7 +684,7 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 		var hat_tilt: float = (0.24 * flip_x) if is_stunned() else (sin(_elapsed * 12.0) * 0.05 if absf(velocity.x) > 35.0 else 0.0)
 		canvas.draw_set_transform(head_hat_pos, hat_tilt, Vector2(flip_x, 1.0))
 		var hat_rect: Rect2 = Players.get_hat_head_draw_rect(_hat_texture, hat_sz, Vector2(0.0, -hat_sz * 0.03))
-		canvas.draw_texture_rect(_hat_texture, hat_rect, false, Color.WHITE)
+		canvas.draw_texture_rect(_hat_texture, hat_rect, false, tint_mod)
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 3. Crisp role micro-badges under the 4 seats so every player spots their role at a glance
@@ -534,16 +725,110 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 		Color.WHITE,
 	)
 
-	# 5. Sweeping aiming ray (when holding Shoot with >= 1 sword ready)
+	# 5. Optional pod hearts row (Stage 8 Boss Fight)
+	if max_hearts > 0:
+		var heart_sz: float = 20.0
+		var heart_gap: float = 23.0
+		var hx0: float = tag_x - (float(max_hearts - 1) * heart_gap) * 0.5
+		var hy: float = tag_y - 31.0
+		for hi: int in range(max_hearts):
+			var htex: Texture2D = TEX_HEART_FULL if hi < hearts else TEX_HEART_EMPTY
+			if htex != null:
+				canvas.draw_texture_rect(
+					htex,
+					Rect2(hx0 + float(hi) * heart_gap - heart_sz * 0.5, hy - heart_sz * 0.5, heart_sz, heart_sz),
+					false,
+					Color.WHITE,
+				)
+
+	# 6. Sweeping aiming ray (when holding Shoot with >= 1 sword ready)
 	if is_aiming and ready_sword_count() > 0:
 		_draw_aiming_ray(canvas)
 
-	# 6. 3 Floating sword slots (ready swords OR Qi-forming recharge animation)
+	# 7. 3 Floating sword slots (ready swords OR Qi-forming recharge animation)
 	_draw_sword_slots(canvas)
 
-	# 7. Stun stars halo & 2.0s countdown bar when stunned
+	# 8. Stun stars halo & 2.0s countdown bar when stunned
 	if is_stunned():
 		_draw_stun_overlay(canvas)
+
+
+func _draw_ghost_overlay(canvas: Node2D) -> void:
+	# Grounded translucent lion costume resting on the floor
+	var lion_w: float = 204.0
+	var lion_h: float = 96.0
+	var flip_x: float = 1.0 if facing_dir >= 0 else -1.0
+	var ghost_lion_mod: Color = Color(0.76, 0.90, 1.0, 0.34)
+	canvas.draw_rect(Rect2(-PodPlatformerRules.POD_HALF_W * 0.85, -4.0, PodPlatformerRules.POD_WIDTH * 0.85, 8.0), Color(0.45, 0.78, 0.95, 0.22), true)
+	if TEX_LION_STUNNED != null:
+		canvas.draw_set_transform(Vector2(0.0, -lion_h * 0.5 + 8.0), 0.0, Vector2(flip_x, 1.0))
+		canvas.draw_texture_rect(TEX_LION_STUNNED, Rect2(-lion_w * 0.5, -lion_h * 0.5, lion_w, lion_h), false, ghost_lion_mod)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _hat_texture != null:
+		var hat_sz: float = 70.0
+		var head_hat_pos: Vector2 = Vector2(62.0 * flip_x, -lion_h * 0.5 - 14.0)
+		canvas.draw_set_transform(head_hat_pos, 0.16 * flip_x, Vector2(flip_x, 1.0))
+		var hat_rect: Rect2 = Players.get_hat_head_draw_rect(_hat_texture, hat_sz, Vector2(0.0, -hat_sz * 0.03))
+		canvas.draw_texture_rect(_hat_texture, hat_rect, false, Color(0.84, 0.95, 1.0, 0.44))
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# Soft ghostly aura wisps beneath the 4 hovering ghost characters
+	for i: int in range(4):
+		var sx: float = PodPlatformerRules.SEAT_X_OFFSETS[i]
+		var bob: float = sin(_elapsed * 3.4 + float(i) * 1.4) * 7.0
+		canvas.draw_circle(Vector2(sx, -110.0 + bob), 18.0, Color(0.65, 0.92, 1.0, 0.16))
+
+	# Compact ghost pod tag
+	var tag_pill: Rect2 = Rect2(-36.0, 2.0, 72.0, 22.0)
+	canvas.draw_rect(tag_pill, Color(0.10, 0.14, 0.22, 0.72), true)
+	canvas.draw_rect(tag_pill, Color(0.62, 0.90, 1.0, 0.75), false, 1.6)
+	canvas.draw_string(
+		FONT_BOLD,
+		Vector2(-36.0, 18.0),
+		"P%d ♪" % pod_id,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		72.0,
+		13,
+		Color(0.82, 0.96, 1.0, 0.95),
+	)
+
+	# Little music-note-only dialogue boxes above ghost characters who pressed their button!
+	for b: Dictionary in _ghost_bubbles:
+		var seat_i: int = int(b["seat"])
+		var age: float = float(b["age"])
+		var life: float = maxf(0.1, float(b["lifetime"]))
+		var u: float = clampf(age / life, 0.0, 1.0)
+		var alpha: float = clampf(1.0 - maxf(0.0, (u - 0.65) / 0.35), 0.0, 1.0)
+		var pop: float = minf(1.0, age / 0.10)
+		var sx: float = PodPlatformerRules.SEAT_X_OFFSETS[clampi(seat_i, 0, 3)]
+		var bob: float = sin(_elapsed * 3.4 + float(seat_i) * 1.4) * 7.0
+		var bx: float = sx
+		var by: float = -168.0 + bob - u * 18.0
+		var bw: float = 48.0 * (0.75 + 0.25 * pop)
+		var bh: float = 30.0 * (0.75 + 0.25 * pop)
+		var col: Color = b["color"] as Color
+		var box: Rect2 = Rect2(bx - bw * 0.5, by - bh * 0.5, bw, bh)
+
+		# Rounded speech bubble + pointer tail
+		canvas.draw_rect(box, Color(1.0, 1.0, 1.0, 0.94 * alpha), true)
+		canvas.draw_rect(box, Color(col.r, col.g, col.b, 0.95 * alpha), false, 2.4)
+		var tail: PackedVector2Array = PackedVector2Array([
+			Vector2(bx - 6.0, box.end.y - 1.0),
+			Vector2(bx + 6.0, box.end.y - 1.0),
+			Vector2(bx, box.end.y + 8.0),
+		])
+		canvas.draw_colored_polygon(tail, Color(1.0, 1.0, 1.0, 0.94 * alpha))
+		canvas.draw_line(tail[0], tail[2], Color(col.r, col.g, col.b, 0.95 * alpha), 2.0, true)
+		canvas.draw_line(tail[1], tail[2], Color(col.r, col.g, col.b, 0.95 * alpha), 2.0, true)
+		canvas.draw_string(
+			FONT_BOLD,
+			Vector2(box.position.x, box.position.y + bh * 0.72),
+			String(b["symbol"]),
+			HORIZONTAL_ALIGNMENT_CENTER,
+			bw,
+			17,
+			Color(col.r * 0.75, col.g * 0.75, col.b * 0.75, alpha),
+		)
 
 
 func _draw_aiming_ray(canvas: Node2D) -> void:

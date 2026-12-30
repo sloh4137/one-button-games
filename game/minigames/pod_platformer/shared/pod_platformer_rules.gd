@@ -288,6 +288,8 @@ static func step_pod_physics(
 	stunned: bool,
 	platforms: Array[Rect2],
 	delta: float,
+	min_bounds_x: float = ARENA_LEFT_X,
+	max_bounds_x: float = ARENA_RIGHT_X,
 ) -> Dictionary:
 	var dt: float = clampf(delta, 0.0, 0.05)
 	var next_pos: Vector2 = pos
@@ -333,8 +335,8 @@ static func step_pod_physics(
 	next_pos += next_vel * dt
 
 	# Horizontal arena bounds
-	var min_x: float = ARENA_LEFT_X + POD_HALF_W
-	var max_x: float = ARENA_RIGHT_X - POD_HALF_W
+	var min_x: float = min_bounds_x + POD_HALF_W
+	var max_x: float = max_bounds_x - POD_HALF_W
 	if next_pos.x < min_x:
 		next_pos.x = min_x
 		if next_vel.x < 0.0:
