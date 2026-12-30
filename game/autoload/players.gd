@@ -89,6 +89,9 @@ var _host_press_start_sec: float = 0.0
 ## Cached hat textures: hat_id -> Texture2D (or null)
 var _hat_texture_cache: Dictionary = {}
 
+## Cached cropped hat icon AtlasTextures: source texture instance_id -> Texture2D
+static var _cropped_hat_cache: Dictionary = {}
+
 
 func _ready() -> void:
 	_rng.randomize()
@@ -493,6 +496,73 @@ func get_hat_texture(hat_id: String) -> Texture2D:
 			return tex
 	_hat_texture_cache[hat_id] = null
 	return null
+
+
+## Returns a margin-cropped AtlasTexture for a hat so UI icons and HUD badges
+## stay large and centered for both 256x256 and 512x512 character-template hats.
+func get_hat_icon_texture(hat_id: String) -> Texture2D:
+	return crop_hat_texture(get_hat_texture(hat_id))
+
+
+## Crops transparent margins from any hat texture into a cached AtlasTexture.
+static func crop_hat_texture(tex: Texture2D, margin: int = 4) -> Texture2D:
+	if tex == null:
+		return null
+	var key: int = tex.get_instance_id()
+	if _cropped_hat_cache.has(key):
+		return _cropped_hat_cache[key] as Texture2D
+	var img: Image = tex.get_image()
+	if img == null or img.is_empty():
+		return tex
+	var used: Rect2i = img.get_used_rect()
+	if used.size.x <= 0 or used.size.y <= 0:
+		return tex
+	var x0: int = maxi(0, used.position.x - margin)
+	var y0: int = maxi(0, used.position.y - margin)
+	var x1: int = mini(img.get_width(), used.end.x + margin)
+	var y1: int = mini(img.get_height(), used.end.y + margin)
+	var atlas: AtlasTexture = AtlasTexture.new()
+	atlas.atlas = tex
+	atlas.region = Rect2(float(x0), float(y0), float(x1 - x0), float(y1 - y0))
+	_cropped_hat_cache[key] = atlas
+	return atlas
+
+
+## Returns the head anchor in texture pixels:
+##   - 256x256 legacy hat canvas: (128, 192)
+##   - 512x512 character-template hat canvas: (256, 144)
+static func get_hat_head_anchor(tex: Texture2D) -> Vector2:
+	if tex == null:
+		return Vector2(128.0, 192.0)
+	var sz: Vector2 = tex.get_size()
+	if sz.y >= 384.0:
+		return Vector2(sz.x * 0.5, sz.y * (144.0 / 512.0))
+	return Vector2(sz.x * 0.5, sz.y * (192.0 / 256.0))
+
+
+## Computes a draw_texture_rect Rect2 for wearing a hat on a head (e.g. Lion head),
+## scaling 256x256 and 512x512 hats identically so wide/low hats keep exact proportions.
+static func get_hat_head_draw_rect(tex: Texture2D, base_256_size: float, anchor_pos: Vector2 = Vector2.ZERO) -> Rect2:
+	if tex == null:
+		return Rect2(anchor_pos.x - base_256_size * 0.5, anchor_pos.y - base_256_size * 0.75, base_256_size, base_256_size)
+	var sz: Vector2 = tex.get_size()
+	var s: float = base_256_size / 256.0
+	var anchor: Vector2 = get_hat_head_anchor(tex)
+	return Rect2(anchor_pos - anchor * s, sz * s)
+
+
+## Fits `tex` inside `bounds` while preserving aspect ratio (centered).
+## Prevents cropped non-square hats (e.g. wide bamboo hats) from stretching in badges.
+static func fit_texture_rect(tex: Texture2D, bounds: Rect2) -> Rect2:
+	if tex == null:
+		return bounds
+	var sz: Vector2 = tex.get_size()
+	if sz.x <= 0.0 or sz.y <= 0.0 or bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return bounds
+	var s: float = minf(bounds.size.x / sz.x, bounds.size.y / sz.y)
+	var draw_sz: Vector2 = sz * s
+	var pos: Vector2 = bounds.position + (bounds.size - draw_sz) * 0.5
+	return Rect2(pos, draw_sz)
 
 
 # ---------------------------------------------------------------------------

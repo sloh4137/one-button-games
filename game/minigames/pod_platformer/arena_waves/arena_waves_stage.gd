@@ -1137,9 +1137,10 @@ func _draw_top_hud(canvas: Node2D) -> void:
 		canvas.draw_rect(pill, bg_col, true)
 		canvas.draw_rect(pill, GOLD if is_lead else Color(0.44, 0.48, 0.56, 0.9), false, 3.0 if is_lead else 2.0)
 
-		var hat_tex: Texture2D = Players.get_hat_texture(rig.hat_id) if (rig.hat_id != "" and Players != null) else null
+		var hat_tex: Texture2D = Players.get_hat_icon_texture(rig.hat_id) if (rig.hat_id != "" and Players != null) else null
 		if hat_tex != null:
-			canvas.draw_texture_rect(hat_tex, Rect2(px + 8.0, 17.0, 38.0, 38.0), false, Color.WHITE)
+			var hat_rect: Rect2 = Players.fit_texture_rect(hat_tex, Rect2(px + 8.0, 17.0, 38.0, 38.0))
+			canvas.draw_texture_rect(hat_tex, hat_rect, false, Color.WHITE)
 
 		canvas.draw_string(FONT_BOLD, Vector2(px + 50.0, 44.0), "P%d" % rig.pod_id, HORIZONTAL_ALIGNMENT_LEFT, 56.0, 22, Color.WHITE)
 		canvas.draw_string(FONT_BOLD, Vector2(px + pill_w - 64.0, 46.0), str(kc), HORIZONTAL_ALIGNMENT_RIGHT, 52.0, 28, GOLD if is_lead else JADE)

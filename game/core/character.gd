@@ -111,6 +111,19 @@ func _apply_hat() -> void:
 		return
 	hat_sprite.texture = hat_texture
 	hat_sprite.visible = hat_texture != null
+	if hat_texture != null:
+		hat_sprite.offset = hat_offset_for_texture(hat_texture)
+
+
+## Computes HatSprite.offset so both legacy 256x256 hats (head anchor at y=192)
+## and 512x512 character-template hats (head anchor at y=144) align 1:1 with HatAnchor.
+static func hat_offset_for_texture(tex: Texture2D) -> Vector2:
+	if tex == null:
+		return Vector2(0.0, -64.0)
+	var sz: Vector2 = tex.get_size()
+	if sz.y >= 384.0:
+		return Vector2(0.0, sz.y * 0.5 - sz.y * (144.0 / 512.0))
+	return Vector2(0.0, sz.y * 0.5 - sz.y * (192.0 / 256.0))
 
 
 func _apply_number() -> void:

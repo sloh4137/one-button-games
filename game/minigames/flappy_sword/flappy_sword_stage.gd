@@ -805,10 +805,11 @@ func _draw_tier_foreground(fx_layer: Node2D, tier_idx: int) -> void:
 			var hat_id: String = String(col_d.get("hat_id", ""))
 			fx_layer.draw_circle(Vector2(cx, badge_y), badge_r + 2.5, Color(0.10, 0.11, 0.15, 0.78))
 			fx_layer.draw_arc(Vector2(cx, badge_y), badge_r + 2.5, 0.0, TAU, 16, TRIM_ACT1.lerp(TRIM_ACT2, act2_blend), 2.5, false)
-			var hat_tex: Texture2D = Players.get_hat_texture(hat_id) if (Players != null and hat_id != "") else null
+			var hat_tex: Texture2D = Players.get_hat_icon_texture(hat_id) if (Players != null and hat_id != "") else null
 			if hat_tex != null:
 				var hs: float = badge_r * 1.75
-				fx_layer.draw_texture_rect(hat_tex, Rect2(cx - hs * 0.5, badge_y - hs * 0.5, hs, hs), false, Color.WHITE)
+				var hat_rect: Rect2 = Players.fit_texture_rect(hat_tex, Rect2(cx - hs * 0.5, badge_y - hs * 0.5, hs, hs))
+				fx_layer.draw_texture_rect(hat_tex, hat_rect, false, Color.WHITE)
 
 
 func _draw_top_overlay() -> void:

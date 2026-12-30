@@ -559,13 +559,13 @@ func _begin_carry(item: Dictionary) -> void:
 		"hat":
 			var hat_id: String = String(item["hat_id"])
 			var hname: String = Players.get_hat_display_name(hat_id)
-			_cursor.set_carry_visual(true, hname, Color.TRANSPARENT, Players.get_hat_texture(hat_id))
+			_cursor.set_carry_visual(true, hname, Color.TRANSPARENT, Players.get_hat_icon_texture(hat_id))
 			_set_status("Carrying %s — drop on any player or pod hat icon" % hname)
 		"pod_hat":
 			var pod_id: int = int(item["pod_id"])
 			var hat_id: String = String(item["hat_id"])
 			var hname: String = Players.get_hat_display_name(hat_id)
-			_cursor.set_carry_visual(true, "Pod %d (%s)" % [pod_id, hname], Color.TRANSPARENT, Players.get_hat_texture(hat_id))
+			_cursor.set_carry_visual(true, "Pod %d (%s)" % [pod_id, hname], Color.TRANSPARENT, Players.get_hat_icon_texture(hat_id))
 			_set_status("Carrying Pod %d's %s — drop on a Hat or another Pod to swap" % [pod_id, hname])
 
 	Sfx.play_degree(2, 5, 0.045)
@@ -1183,7 +1183,7 @@ func _build_bottom_tray() -> Control:
 		hw.icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		hw.icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		hw.icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		hw.icon.texture = Players.get_hat_texture(hw.hat_id)
+		hw.icon.texture = Players.get_hat_icon_texture(hw.hat_id)
 		hvbox.add_child(hw.icon)
 
 		hw.name_label = Label.new()
@@ -1518,7 +1518,7 @@ func _refresh_pod_card(pod_id: int) -> void:
 		pw.full_label.add_theme_color_override("font_color", INK_MUTED)
 
 	if hat_id != "" and count > 0:
-		pw.hat_icon.texture = Players.get_hat_texture(hat_id)
+		pw.hat_icon.texture = Players.get_hat_icon_texture(hat_id)
 		pw.hat_icon.modulate = Color.WHITE
 		pw.hat_name_label.text = Players.get_hat_display_name(hat_id)
 		pw.hat_name_label.add_theme_color_override("font_color", INK_DARK)
@@ -1891,7 +1891,7 @@ func _animate_color_swap(pid_a: int, pid_b: int, color_to_a: Color, color_to_b: 
 func _animate_hat_transfer(source_target_id: String, dest_pod_id: int, hat_id: String) -> void:
 	var dest_center: Vector2 = _get_target_center("pod_hat_%d" % dest_pod_id)
 	var src_center: Vector2 = _get_target_center(source_target_id)
-	var tex: Texture2D = Players.get_hat_texture(hat_id)
+	var tex: Texture2D = Players.get_hat_icon_texture(hat_id)
 	if tex != null and src_center != Vector2.ZERO and dest_center != Vector2.ZERO and src_center.distance_to(dest_center) > 8.0:
 		_spawn_flying_hat(src_center, dest_center, tex, -52.0, 0.28)
 	_bounce_pod_players(dest_pod_id)
@@ -1900,8 +1900,8 @@ func _animate_hat_transfer(source_target_id: String, dest_pod_id: int, hat_id: S
 func _animate_hat_swap(pod_a: int, pod_b: int, hat_to_a: String, hat_to_b: String) -> void:
 	var pos_a: Vector2 = _get_target_center("pod_hat_%d" % pod_a)
 	var pos_b: Vector2 = _get_target_center("pod_hat_%d" % pod_b)
-	var tex_a: Texture2D = Players.get_hat_texture(hat_to_a)
-	var tex_b: Texture2D = Players.get_hat_texture(hat_to_b)
+	var tex_a: Texture2D = Players.get_hat_icon_texture(hat_to_a)
+	var tex_b: Texture2D = Players.get_hat_icon_texture(hat_to_b)
 	if pos_a != Vector2.ZERO and pos_b != Vector2.ZERO:
 		if tex_a != null:
 			_spawn_flying_hat(pos_b, pos_a, tex_a, -64.0, 0.36)

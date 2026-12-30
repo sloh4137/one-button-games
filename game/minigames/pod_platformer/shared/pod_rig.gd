@@ -492,7 +492,8 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 		var head_hat_pos: Vector2 = Vector2(64.0 * flip_x, head_top_y)
 		var hat_tilt: float = (0.24 * flip_x) if is_stunned() else (sin(_elapsed * 12.0) * 0.05 if absf(velocity.x) > 35.0 else 0.0)
 		canvas.draw_set_transform(head_hat_pos, hat_tilt, Vector2(flip_x, 1.0))
-		canvas.draw_texture_rect(_hat_texture, Rect2(-hat_sz * 0.5, -hat_sz * 0.78, hat_sz, hat_sz), false, Color.WHITE)
+		var hat_rect: Rect2 = Players.get_hat_head_draw_rect(_hat_texture, hat_sz, Vector2(0.0, -hat_sz * 0.03))
+		canvas.draw_texture_rect(_hat_texture, hat_rect, false, Color.WHITE)
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 3. Crisp role micro-badges under the 4 seats so every player spots their role at a glance
@@ -520,7 +521,9 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 	canvas.draw_rect(tag_pill, Color(0.11, 0.12, 0.16, 0.78), true)
 	canvas.draw_rect(tag_pill, GOLD_GLOW, false, 1.8)
 	if _hat_texture != null:
-		canvas.draw_texture_rect(_hat_texture, Rect2(tag_x - 32.0, tag_y - 16.0, 24.0, 24.0), false, Color.WHITE)
+		var badge_tex: Texture2D = Players.crop_hat_texture(_hat_texture)
+		var badge_rect: Rect2 = Players.fit_texture_rect(badge_tex, Rect2(tag_x - 32.0, tag_y - 16.0, 24.0, 24.0))
+		canvas.draw_texture_rect(badge_tex, badge_rect, false, Color.WHITE)
 	canvas.draw_string(
 		FONT_BOLD,
 		Vector2(tag_x - 4.0, tag_y + 2.0),

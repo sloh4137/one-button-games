@@ -1490,10 +1490,10 @@ func _build_pod_podium(ordered_pids: Array[int], norm_places: Dictionary, round_
 			if hat_tex != null:
 				var lion_hat: Sprite2D = Sprite2D.new()
 				lion_hat.texture = hat_tex
-				var h_sz: Vector2 = hat_tex.get_size()
-				var h_sc: float = 96.0 / maxf(1.0, maxf(h_sz.x, h_sz.y))
+				var h_sc: float = 96.0 / 256.0
 				lion_hat.scale = Vector2(h_sc, h_sc)
-				lion_hat.position = Vector2(target_w * 0.316, -lion_h * 0.86 - 24.0)
+				lion_hat.offset = PartyCharacter.hat_offset_for_texture(hat_tex)
+				lion_hat.position = Vector2(target_w * 0.316, -lion_h * 0.86)
 				anchor.add_child(lion_hat)
 
 		var step_panel: PanelContainer = PanelContainer.new()
@@ -1511,9 +1511,10 @@ func _build_pod_podium(ordered_pids: Array[int], norm_places: Dictionary, round_
 		title_row.add_theme_constant_override("separation", 8)
 		sv.add_child(title_row)
 
-		if hat_tex != null:
+		var hat_icon_tex: Texture2D = Players.get_hat_icon_texture(hat_id) if hat_id != "" else null
+		if hat_icon_tex != null:
 			var hat_icon: TextureRect = TextureRect.new()
-			hat_icon.texture = hat_tex
+			hat_icon.texture = hat_icon_tex
 			hat_icon.custom_minimum_size = Vector2(30, 30)
 			hat_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			hat_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1574,7 +1575,7 @@ func _build_result_row(pid: int, place_str: String, pts: int, detail: String, is
 	h.add_child(swatch)
 
 	if p != null and p.hat_id != "":
-		var hat_tex: Texture2D = Players.get_hat_texture(p.hat_id)
+		var hat_tex: Texture2D = Players.get_hat_icon_texture(p.hat_id)
 		if hat_tex != null:
 			var icon: TextureRect = TextureRect.new()
 			icon.texture = hat_tex
