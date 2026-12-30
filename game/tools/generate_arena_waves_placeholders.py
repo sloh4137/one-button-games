@@ -279,6 +279,38 @@ def make_pill_success(path: pathlib.Path, stage: int) -> None:
     c.save_png(path)
 
 
+def make_heart(path: pathlib.Path, filled: bool) -> None:
+    """128x128 instructor heart icon (full crimson heart or empty/lost heart)."""
+    c = Canvas(128, 128, (0, 0, 0, 0))
+    fill_col = CRIMSON if filled else (72, 74, 84, 210)
+    inner_col = (242, 108, 98, 255) if filled else (106, 108, 118, 200)
+    # Build crisp chunky heart from two upper lobes + lower triangle
+    draw_circle_filled(c, 42, 46, 30, INK)
+    draw_circle_filled(c, 86, 46, 30, INK)
+    for row in range(52, 114):
+        u = (row - 52) / 62.0
+        half_w = int(round((1.0 - u) * 56))
+        c.fill_rect(64 - half_w, row, 64 + half_w + 1, row + 1, INK)
+
+    draw_circle_filled(c, 42, 46, 23, fill_col)
+    draw_circle_filled(c, 86, 46, 23, fill_col)
+    for row in range(52, 104):
+        u = (row - 52) / 52.0
+        half_w = int(round((1.0 - u) * 46))
+        c.fill_rect(64 - half_w, row, 64 + half_w + 1, row + 1, fill_col)
+
+    if filled:
+        # Glossy highlight on left lobe
+        draw_circle_filled(c, 36, 40, 8, inner_col)
+        draw_circle_filled(c, 34, 37, 4, WHITE)
+    else:
+        # Crack line through empty heart
+        draw_thick_line(c, 64, 34, 56, 62, INK, thickness=6)
+        draw_thick_line(c, 56, 62, 70, 82, INK, thickness=6)
+        draw_thick_line(c, 70, 82, 62, 100, INK, thickness=6)
+    c.save_png(path)
+
+
 def make_title_card(path: pathlib.Path) -> None:
     """800x600 placeholder title card for Stage 7 Pill-Refining Defense."""
     c = Canvas(800, 600, (226, 236, 232, 255))
@@ -343,6 +375,8 @@ def generate_all(art_dir: pathlib.Path, force: bool = False) -> list[pathlib.Pat
         (art_dir / "objects" / "waves_pill_success_01.png", lambda p: make_pill_success(p, 1)),
         (art_dir / "objects" / "waves_pill_success_02.png", lambda p: make_pill_success(p, 2)),
         (art_dir / "objects" / "waves_pill_success_03.png", lambda p: make_pill_success(p, 3)),
+        (art_dir / "objects" / "waves_heart_full.png", lambda p: make_heart(p, True)),
+        (art_dir / "objects" / "waves_heart_empty.png", lambda p: make_heart(p, False)),
         (art_dir / "ui" / "pod_arena_waves_title_card.png", make_title_card),
         (art_dir / "ui" / "pod_arena_waves_icon.png", make_menu_icon),
     ]

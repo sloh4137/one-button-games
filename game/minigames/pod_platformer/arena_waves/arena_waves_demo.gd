@@ -19,6 +19,7 @@ const TEX_SWORD_SHOOT_01: Texture2D = preload("res://art/objects/pod_sword_shoot
 const TEX_SWORD_SHOOT_02: Texture2D = preload("res://art/objects/pod_sword_shoot_02.png")
 const TEX_INSTRUCTOR: Texture2D = preload("res://art/objects/waves_instructor_refine.png")
 const TEX_CAULDRON: Texture2D = preload("res://art/objects/waves_cauldron.png")
+const TEX_HEART_FULL: Texture2D = preload("res://art/objects/waves_heart_full.png")
 const TEX_HERB_01: Texture2D = preload("res://art/objects/waves_herb_01.png")
 const TEX_HERB_02: Texture2D = preload("res://art/objects/waves_herb_02.png")
 const TEX_PORTAL_01: Texture2D = preload("res://art/objects/waves_portal_01.png")
@@ -134,20 +135,19 @@ func _process(delta: float) -> void:
 		var u: float = (_t - 1.05) / 1.30
 		_monster_alive = true
 		var mx: float = lerpf(0.84, 0.72, u)
-		var hop: float = absf(sin(u * PI * 2.0))
-		_monster_hop = hop > 0.35
-		_monster_pos_norm = Vector2(mx, 0.56 - hop * 0.11)
+		_monster_hop = false
+		_monster_pos_norm = Vector2(mx, 0.56)
 		_pod_x = lerpf(0.24, 0.34, u)
 		_pod_y = 0.78
 		_held_roles[1] = true
-		_emit_prompt("Monsters hop & fly toward the cauldron!", COLOR_CORAL)
+		_emit_prompt("Monsters march & jump between platforms!", COLOR_CORAL)
 	elif _t < 3.55:
 		var u: float = (_t - 2.35) / 1.20
 		_monster_alive = true
 		var mx: float = lerpf(0.72, 0.66, u)
-		var hop: float = absf(sin(u * PI * 2.0))
-		_monster_hop = hop > 0.35
-		_monster_pos_norm = Vector2(mx, 0.56 - hop * 0.09)
+		var jump_arc: float = 4.0 * u * (1.0 - u) * 0.08
+		_monster_hop = jump_arc > 0.02
+		_monster_pos_norm = Vector2(mx, 0.56 - jump_arc)
 		_pod_x = 0.34
 		_pod_y = 0.78
 		_held_roles[3] = true
@@ -199,10 +199,14 @@ func _draw() -> void:
 		draw_texture_rect(TEX_PLATFORM, dais, false, Color.WHITE)
 		draw_texture_rect(TEX_PLATFORM, r_plat, false, Color.WHITE)
 
-	# Center Instructor + Cauldron + arcing countdown herb
+	# Center Instructor + Cauldron + 3 hearts + arcing countdown herb
 	var inst_pos: Vector2 = Vector2(w * 0.50, h * 0.54)
 	if TEX_INSTRUCTOR != null:
 		draw_texture_rect(TEX_INSTRUCTOR, Rect2(inst_pos.x - 24.0, inst_pos.y - 48.0, 48.0, 48.0), false, Color.WHITE)
+	if TEX_HEART_FULL != null:
+		for hi: int in range(3):
+			var hx: float = inst_pos.x + (float(hi) - 1.0) * 16.0
+			draw_texture_rect(TEX_HEART_FULL, Rect2(hx - 7.0, inst_pos.y - 64.0, 14.0, 14.0), false, Color.WHITE)
 	if TEX_CAULDRON != null:
 		draw_texture_rect(TEX_CAULDRON, Rect2(inst_pos.x - 19.0, inst_pos.y - 34.0, 38.0, 38.0), false, Color.WHITE)
 
@@ -230,9 +234,9 @@ func _draw_foreground_overlay(canvas: Control) -> void:
 	if TEX_LION_VEHICLE != null:
 		canvas.draw_texture_rect(TEX_LION_VEHICLE, Rect2(pod_pos.x - lion_w * 0.5, pod_pos.y - lion_h + 4.0, lion_w, lion_h), false, Color.WHITE)
 	if _hat_tex != null:
-		var hat_sz: float = lion_w * 0.24
-		var hat_pos: Vector2 = pod_pos + Vector2(lion_w * 0.316, -lion_h * 0.89 + 4.0)
-		canvas.draw_texture_rect(_hat_tex, Rect2(hat_pos.x - hat_sz * 0.5, hat_pos.y - hat_sz * 0.82, hat_sz, hat_sz), false, Color.WHITE)
+		var hat_sz: float = lion_w * 0.38
+		var hat_pos: Vector2 = pod_pos + Vector2(lion_w * 0.316, -lion_h * 0.85 + 4.0)
+		canvas.draw_texture_rect(_hat_tex, Rect2(hat_pos.x - hat_sz * 0.5, hat_pos.y - hat_sz * 0.78, hat_sz, hat_sz), false, Color.WHITE)
 
 	# Aiming ray + circling swords
 	var head: Vector2 = pod_pos + Vector2(lion_w * 0.34, -lion_h * 0.56)

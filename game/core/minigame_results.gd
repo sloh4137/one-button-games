@@ -27,6 +27,13 @@ var stage_cleared: bool = true
 ## Optional count of players who reached the finish/clear goal.
 var finisher_count: int = 0
 
+## When false (e.g. co-op defeat where everyone loses), every player receives 0 points.
+var award_points: bool = true
+
+## When true, MinigameShell presents a Defeat screen requiring the host to restart
+## the round instead of advancing to the Scoreboard.
+var require_restart: bool = false
+
 
 func set_placement(pid: int, rank: int, detail: String = "") -> void:
 	placements[pid] = maxi(1, rank)
@@ -47,6 +54,13 @@ func get_normalized_placements() -> Dictionary:
 
 
 func compute_points() -> Dictionary:
+	if not award_points:
+		var zero_pts: Dictionary = {}
+		for pid_var: Variant in placements.keys():
+			zero_pts[int(pid_var)] = 0
+		for sp: int in spectator_pids:
+			zero_pts[sp] = 0
+		return zero_pts
 	var sb_script: Variant = load("res://autoload/scoreboard.gd")
 	if sb_script != null:
 		return sb_script.calculate_round_points(placements, spectator_pids)

@@ -487,12 +487,12 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	if _hat_texture != null:
-		var hat_sz: float = 48.0
-		var head_top_y: float = (center_y - 26.0) if (is_stunned() and on_ground) else (center_y - 47.0)
+		var hat_sz: float = 78.0
+		var head_top_y: float = (center_y - 22.0) if (is_stunned() and on_ground) else (center_y - 42.0)
 		var head_hat_pos: Vector2 = Vector2(64.0 * flip_x, head_top_y)
 		var hat_tilt: float = (0.24 * flip_x) if is_stunned() else (sin(_elapsed * 12.0) * 0.05 if absf(velocity.x) > 35.0 else 0.0)
 		canvas.draw_set_transform(head_hat_pos, hat_tilt, Vector2(flip_x, 1.0))
-		canvas.draw_texture_rect(_hat_texture, Rect2(-hat_sz * 0.5, -hat_sz * 0.85, hat_sz, hat_sz), false, Color.WHITE)
+		canvas.draw_texture_rect(_hat_texture, Rect2(-hat_sz * 0.5, -hat_sz * 0.78, hat_sz, hat_sz), false, Color.WHITE)
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 3. Crisp role micro-badges under the 4 seats so every player spots their role at a glance
@@ -513,16 +513,17 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 			Color.WHITE,
 		)
 
-	# 4. Compact pod hat & ID tag floating just above the lion spine
-	var tag_y: float = -114.0 if not (is_stunned() and on_ground) else -96.0
-	var tag_pill: Rect2 = Rect2(-36.0, tag_y - 17.0, 72.0, 26.0)
+	# 4. Compact pod hat & ID tag floating cleanly above the lion's back (clear of the large lion head hat)
+	var tag_y: float = -124.0 if not (is_stunned() and on_ground) else -102.0
+	var tag_x: float = -24.0 * flip_x
+	var tag_pill: Rect2 = Rect2(tag_x - 36.0, tag_y - 17.0, 72.0, 26.0)
 	canvas.draw_rect(tag_pill, Color(0.11, 0.12, 0.16, 0.78), true)
 	canvas.draw_rect(tag_pill, GOLD_GLOW, false, 1.8)
 	if _hat_texture != null:
-		canvas.draw_texture_rect(_hat_texture, Rect2(-32.0, tag_y - 16.0, 24.0, 24.0), false, Color.WHITE)
+		canvas.draw_texture_rect(_hat_texture, Rect2(tag_x - 32.0, tag_y - 16.0, 24.0, 24.0), false, Color.WHITE)
 	canvas.draw_string(
 		FONT_BOLD,
-		Vector2(-4.0, tag_y + 2.0),
+		Vector2(tag_x - 4.0, tag_y + 2.0),
 		"P%d" % pod_id,
 		HORIZONTAL_ALIGNMENT_LEFT,
 		38.0,

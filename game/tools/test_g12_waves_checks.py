@@ -89,6 +89,8 @@ class TestG12WavesPlaceholdersAndArtChecklist(unittest.TestCase):
             GAME_DIR / "art" / "objects" / "waves_pill_success_01.png": (384, 384),
             GAME_DIR / "art" / "objects" / "waves_pill_success_02.png": (384, 384),
             GAME_DIR / "art" / "objects" / "waves_pill_success_03.png": (384, 384),
+            GAME_DIR / "art" / "objects" / "waves_heart_full.png": (128, 128),
+            GAME_DIR / "art" / "objects" / "waves_heart_empty.png": (128, 128),
             GAME_DIR / "art" / "ui" / "pod_arena_waves_title_card.png": (800, 600),
             GAME_DIR / "art" / "ui" / "pod_arena_waves_icon.png": (400, 300),
         }
@@ -112,10 +114,11 @@ class TestG12WavesRulesPathsAndBalance(unittest.TestCase):
         self.platforms = parse_rect2_list_from_func(self.src, "get_platforms")
 
     def test_locked_in_constants_and_enemy_balance(self) -> None:
-        self.assertAlmostEqual(parse_gd_float(self.src, "DEFAULT_SPAWN_DURATION_SEC"), 60.0, places=3)
+        self.assertAlmostEqual(parse_gd_float(self.src, "DEFAULT_SPAWN_DURATION_SEC"), 120.0, places=3)
         self.assertAlmostEqual(parse_gd_float(self.src, "PORTAL_TELEGRAPH_SEC"), 1.0, places=3)
         self.assertEqual(parse_gd_int(self.src, "SPAWN_POINT_COUNT"), 12)
         self.assertEqual(parse_gd_int(self.src, "HERB_COUNT"), 12)
+        self.assertEqual(parse_gd_int(self.src, "INSTRUCTOR_MAX_HEARTS"), 3)
 
         g_spd = parse_gd_float(self.src, "GROUND_ENEMY_SPEED")
         f_spd = parse_gd_float(self.src, "FLYING_ENEMY_SPEED")
@@ -123,6 +126,12 @@ class TestG12WavesRulesPathsAndBalance(unittest.TestCase):
         self.assertGreater(f_spd, g_spd * 1.4, "Flying enemies must be noticeably faster than ground jumpers")
         self.assertLess(f_ratio, 0.40, "Flying enemies must spawn less often than ground enemies")
         self.assertGreater(f_ratio, 0.15)
+        self.assertAlmostEqual(parse_gd_float(self.src, "SPAWN_COUNT_SCALE"), 0.90, places=3)
+
+        rig_src = (POD_DIR / "shared" / "pod_rig.gd").read_text(encoding="utf-8")
+        m_hat = re.search(r"var\s+hat_sz\s*:\s*float\s*=\s*([0-9.]+)", rig_src)
+        self.assertIsNotNone(m_hat)
+        self.assertGreaterEqual(float(m_hat.group(1)), 72.0, "Lion head hat should be large and easy to distinguish")
 
     def test_12_side_spawn_points_and_navigable_platforms(self) -> None:
         # Verify 12 spawn points (6 left defined via _make_spawn + 6 right mirrored via _mirror_spawn)
@@ -133,6 +142,54 @@ class TestG12WavesRulesPathsAndBalance(unittest.TestCase):
         flying_left = sum(1 for _, _, kind in left_spawns if kind == "FLYING")
         self.assertEqual(ground_left, 4, "4 left + 4 right = 8 ground spawn points")
         self.assertEqual(flying_left, 2, "2 left + 2 right = 4 flying spawn points")
+
+        # Verify flat ground segments stay strictly grounded (arc_height == 0.0),
+        # platform transitions jump (arc_height > 0.0), flying spawns sit in the 4 corners,
+        # AND no ground or flying monster path ever passes through the interior of any platform!
+        for m in re.finditer(r"_make_spawn\((\d+),\s*-1,\s*EnemyKind\.(\w+),\s*Vector2\(([0-9.]+),\s*([0-9.]+)\),\s*\[(.*?)\]\)", self.src, re.S):
+            spawn_idx = int(m.group(1))
+            kind = m.group(2)
+            portal_x = float(m.group(3))
+            portal_y = float(m.group(4))
+            if kind == "FLYING":
+                self.assertLessEqual(portal_x, 110.0, f"Flying spawn {spawn_idx} must be in left corner")
+                self.assertTrue(
+                    portal_y <= 180.0 or portal_y >= 920.0,
+                    f"Flying spawn {spawn_idx} y={portal_y} must be in top or bottom corner",
+                )
+            wps = [
+                (float(x), float(y), float(a))
+                for x, y, a in re.findall(
+                    r'Vector2\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\),\s*"arc_height"\s*:\s*([0-9.]+)',
+                    m.group(5),
+                )
+            ]
+            self.assertGreaterEqual(len(wps), 4)
+            for (x0, y0, _a0), (x1, y1, a1) in zip(wps, wps[1:]):
+                if kind == "GROUND":
+                    if y0 == y1:
+                        self.assertEqual(a1, 0.0, f"Spawn {spawn_idx} flat segment must stay grounded")
+                    else:
+                        self.assertGreater(a1, 0.0, f"Spawn {spawn_idx} platform transition should jump")
+
+                # Sample interior of every segment and confirm feet/body never pass through a platform solid box
+                for step in range(1, 40):
+                    u = step / 40.0
+                    px = x0 + (x1 - x0) * u
+                    py = y0 + (y1 - y0) * u
+                    if kind == "GROUND" and a1 > 0.0:
+                        py -= 4.0 * a1 * u * (1.0 - u)
+                    for rx, ry, rw, rh in self.platforms:
+                        if kind == "GROUND":
+                            # Feet point (px, py) must never penetrate inside platform interior (ry+2 .. ry+rh)
+                            inside = (rx < px < rx + rw) and (ry + 2.0 < py < ry + rh + 12.0)
+                        else:
+                            # Flying enemy center must stay clear of every platform box
+                            inside = (rx - 12.0 < px < rx + rw + 12.0) and (ry - 18.0 < py < ry + rh + 18.0)
+                        self.assertFalse(
+                            inside,
+                            f"Spawn {spawn_idx} ({kind}) passes through platform {(rx, ry, rw, rh)} at ({px:.1f}, {py:.1f})",
+                        )
 
         # Verify every adjacent platform tier gap is navigable by our pod jump
         gravity = parse_gd_float(self.pod_src, "GRAVITY")
@@ -183,16 +240,27 @@ class TestG12WavesFilesAndWiringIntegrity(unittest.TestCase):
         shell_src = SHELL_GD.read_text(encoding="utf-8")
         self.assertIn("ArenaWavesDemo", shell_src)
         self.assertIn("_uses_arena_waves_demo", shell_src)
+        self.assertIn("_is_defeat_restart_required", shell_src)
+        self.assertIn("_build_defeat_banner", shell_src)
+        self.assertIn("Restart Round", shell_src)
+
+        res_src = (GAME_DIR / "core" / "minigame_results.gd").read_text(encoding="utf-8")
+        self.assertIn("var award_points: bool = true", res_src)
+        self.assertIn("var require_restart: bool = false", res_src)
 
         info_src = INFO_TRES.read_text(encoding="utf-8")
         self.assertIn('id = "pod_arena_waves"', info_src)
         self.assertIn("needs_full_pods = true", info_src)
         self.assertIn("min_pods = 2", info_src)
         self.assertIn("allows_host_player = false", info_src)
-        self.assertIn("round_seconds = 60.0", info_src)
+        self.assertIn("round_seconds = 120.0", info_src)
 
         stage_src = STAGE_GD.read_text(encoding="utf-8")
         self.assertIn("start_pill_success_animation", stage_src)
+        self.assertIn("start_defeat_animation", stage_src)
+        self.assertIn("instructor_hearts", stage_src)
+        self.assertIn("waves_heart_full.png", stage_src)
+        self.assertIn("waves_heart_empty.png", stage_src)
         self.assertIn("spawning_finished and portals.is_empty() and monsters.is_empty()", stage_src)
         for tex in [
             "waves_arena_bg.png",

@@ -38,6 +38,8 @@ const TEX_ENEMY_DEFEAT: Texture2D = preload("res://art/objects/waves_enemy_defea
 const TEX_PILL_01: Texture2D = preload("res://art/objects/waves_pill_success_01.png")
 const TEX_PILL_02: Texture2D = preload("res://art/objects/waves_pill_success_02.png")
 const TEX_PILL_03: Texture2D = preload("res://art/objects/waves_pill_success_03.png")
+const TEX_HEART_FULL: Texture2D = preload("res://art/objects/waves_heart_full.png")
+const TEX_HEART_EMPTY: Texture2D = preload("res://art/objects/waves_heart_empty.png")
 
 const INK_DARK: Color = Color(0.11, 0.12, 0.16, 1.0)
 const GOLD: Color = Color("#f2c94c")
@@ -146,9 +148,12 @@ var spawn_duration: float = ArenaWavesRules.DEFAULT_SPAWN_DURATION_SEC
 var round_elapsed: float = 0.0
 var time_remaining: float = ArenaWavesRules.DEFAULT_SPAWN_DURATION_SEC
 var current_wave_number: int = 0
+var instructor_hearts: int = ArenaWavesRules.INSTRUCTOR_MAX_HEARTS
 var spawning_finished: bool = false
 var pill_success_active: bool = false
 var pill_success_age: float = 0.0
+var defeat_active: bool = false
+var defeat_age: float = 0.0
 var is_running: bool = false
 var is_ready_practice: bool = false
 
@@ -180,9 +185,12 @@ func setup_stage(
 	time_remaining = spawn_duration
 	round_elapsed = 0.0
 	current_wave_number = 0
+	instructor_hearts = ArenaWavesRules.INSTRUCTOR_MAX_HEARTS
 	spawning_finished = false
 	pill_success_active = false
 	pill_success_age = 0.0
+	defeat_active = false
+	defeat_age = 0.0
 	is_running = false
 	is_ready_practice = false
 	_elapsed = 0.0
@@ -267,6 +275,9 @@ func setup_stage(
 
 func set_ready_practice(enabled: bool) -> void:
 	is_ready_practice = enabled
+	instructor_hearts = ArenaWavesRules.INSTRUCTOR_MAX_HEARTS
+	defeat_active = false
+	defeat_age = 0.0
 	portals.clear()
 	monsters.clear()
 	projectiles.clear()
@@ -293,9 +304,12 @@ func start_round() -> void:
 	round_elapsed = 0.0
 	time_remaining = spawn_duration
 	current_wave_number = 0
+	instructor_hearts = ArenaWavesRules.INSTRUCTOR_MAX_HEARTS
 	spawning_finished = false
 	pill_success_active = false
 	pill_success_age = 0.0
+	defeat_active = false
+	defeat_age = 0.0
 	_schedule_cursor = 0
 	portals.clear()
 	monsters.clear()
@@ -352,7 +366,7 @@ func step_ready_practice(delta: float, held_map: Dictionary) -> void:
 	var aim_pts: Array[Vector2] = _get_aimable_enemy_positions()
 	for rig: PodRig in pods:
 		rig.step_pod(dt, held_map, platforms, aim_pts, true)
-	_step_monsters(dt)
+	_step_monsters(dt, false)
 	_step_projectiles(dt, false)
 	_step_fx(dt)
 	if monsters.size() < 2:
@@ -400,18 +414,22 @@ func step_live(delta: float, held_map: Dictionary) -> Dictionary:
 
 	# 4. Step 1-second portals -> wink monsters into existence -> move monsters along pre-set paths
 	_step_portals(dt)
-	_step_monsters(dt)
+	var hearts_lost: int = _step_monsters(dt, true)
 
 	# 5. Step sword projectiles (platforms block swords; swords kill monsters & pass through ally pods)
 	var kills: Array[Dictionary] = _step_projectiles(dt, true)
 	_step_fx(dt)
 	_redraw_all()
 
-	var all_cleared: bool = spawning_finished and portals.is_empty() and monsters.is_empty()
+	var instructor_defeated: bool = instructor_hearts <= 0
+	var all_cleared: bool = (not instructor_defeated) and spawning_finished and portals.is_empty() and monsters.is_empty()
 	return {
 		"wave_started": wave_started,
 		"herb_dropped": herb_dropped,
 		"kills": kills,
+		"hearts_lost": hearts_lost,
+		"instructor_hearts": instructor_hearts,
+		"instructor_defeated": instructor_defeated,
 		"spawning_just_stopped": spawning_just_stopped,
 		"all_cleared": all_cleared,
 	}
@@ -456,7 +474,39 @@ func step_pill_success(delta: float) -> bool:
 	return pill_success_age >= ArenaWavesRules.PILL_SUCCESS_ANIM_SEC
 
 
+## Freezes all pod movement & plays the Defeat reaction when all 3 hearts are lost.
+func start_defeat_animation() -> void:
+	is_running = false
+	defeat_active = true
+	defeat_age = 0.0
+	projectiles.clear()
+	portals.clear()
+	_barrier_flash = 1.0
+	for rig: PodRig in pods:
+		rig.velocity = Vector2.ZERO
+		rig.is_aiming = false
+		rig.highlighted_slot_idx = -1
+		for ch: PartyCharacter in rig.seat_characters:
+			if ch != null:
+				ch.play_anim(&"flail")
+		rig._queue_overlay_redraw()
+	_spawn_sparks(ArenaWavesRules.CAULDRON_MOUTH_POS, CORAL, 26)
+	_spawn_sparks(ArenaWavesRules.INSTRUCTOR_POS + Vector2(0.0, -70.0), PURPLE_GLOW, 18)
+	_redraw_all()
+
+
+func step_defeat(delta: float) -> bool:
+	var dt: float = clampf(delta, 0.0, 0.05)
+	_elapsed += dt
+	defeat_age += dt
+	_step_fx(dt)
+	_redraw_all()
+	return defeat_age >= ArenaWavesRules.DEFEAT_ANIM_SEC
+
+
 func build_results() -> MinigameResults:
+	if instructor_hearts <= 0:
+		return ArenaWavesRules.build_defeat_results(pod_pids, pod_kills)
 	return ArenaWavesRules.build_results(pod_pids, pod_kills, pod_hats)
 
 
@@ -552,8 +602,10 @@ func _spawn_monster_now(spawn_index: int) -> void:
 	monsters.append(m)
 
 
-func _step_monsters(dt: float) -> void:
-	for m: MonsterState in monsters:
+func _step_monsters(dt: float, allow_damage: bool) -> int:
+	var hearts_lost: int = 0
+	for i: int in range(monsters.size() - 1, -1, -1):
+		var m: MonsterState = monsters[i]
 		m.wink_age += dt
 		m.alive_age += dt
 		if m.waypoints.size() < 2:
@@ -565,16 +617,34 @@ func _step_monsters(dt: float) -> void:
 		var seg_len: float = maxf(1.0, a.distance_to(b))
 		m.seg_t += (speed * dt) / seg_len
 
+		var touched_instructor: bool = false
 		while m.seg_t >= 1.0 and m.seg_index < m.waypoints.size() - 1:
 			m.seg_t -= 1.0
 			m.seg_index += 1
 			if m.seg_index >= m.waypoints.size() - 1:
-				# Reached the Instructor's protective Qi barrier -> flash & bounce back to charge again!
+				touched_instructor = true
+				break
+
+		if touched_instructor:
+			if allow_damage:
+				if instructor_hearts > 0:
+					instructor_hearts -= 1
+					hearts_lost += 1
+				_barrier_flash = 0.85
+				var impact_pos: Vector2 = _monster_center(m)
+				_spawn_sparks(impact_pos, CORAL, 14)
+				_spawn_sparks(ArenaWavesRules.INSTRUCTOR_POS + Vector2(0.0, -145.0), CORAL, 10)
+				_spawn_floating_text(ArenaWavesRules.INSTRUCTOR_POS + Vector2(0.0, -182.0), "-1 ♥", CORAL)
+				var burst: DefeatBurst = DefeatBurst.new()
+				burst.pos = impact_pos
+				_defeats.append(burst)
+				monsters.remove_at(i)
+				continue
+			else:
+				# Ready Check practice: bounce back harmlessly without losing hearts
 				_barrier_flash = 0.45
-				_spawn_sparks(_monster_center(m), GOLD, 8)
 				m.seg_index = maxi(0, m.waypoints.size() - 2)
 				m.seg_t = 0.0
-				break
 
 		m.pos = ArenaWavesRules.evaluate_path_position(m.waypoints, m.seg_index, m.seg_t, m.kind, m.alive_age)
 		if m.kind == ArenaWavesRules.EnemyKind.GROUND:
@@ -584,6 +654,8 @@ func _step_monsters(dt: float) -> void:
 				clampf(m.seg_t, 0.0, 1.0),
 			)
 			m.is_airborne_hop = (base_y - m.pos.y) > 10.0
+
+	return hearts_lost
 
 
 func _step_projectiles(dt: float, allow_scoring: bool) -> Array[Dictionary]:
@@ -836,8 +908,9 @@ func _draw_center_refining_station(canvas: Node2D) -> void:
 	var c_pos: Vector2 = ArenaWavesRules.CAULDRON_POS
 	var pulse: float = 0.72 + 0.28 * sin(_elapsed * 4.2) + _cauldron_pulse * 0.45
 
-	# Soft refining aura & protective Qi dome
-	var barrier_col: Color = Color(GOLD.r, GOLD.g, GOLD.b, 0.14 + _cauldron_pulse * 0.18 + _barrier_flash * 0.30)
+	# Soft refining aura & protective Qi dome (flashes coral when Instructor is hit)
+	var dome_base: Color = CORAL if _barrier_flash > 0.05 else GOLD
+	var barrier_col: Color = Color(dome_base.r, dome_base.g, dome_base.b, 0.14 + _cauldron_pulse * 0.18 + _barrier_flash * 0.34)
 	canvas.draw_circle(c_pos + Vector2(0.0, -24.0), ArenaWavesRules.BARRIER_RADIUS * (1.0 + _cauldron_pulse * 0.08), barrier_col)
 	canvas.draw_arc(
 		c_pos + Vector2(0.0, -24.0),
@@ -845,8 +918,8 @@ func _draw_center_refining_station(canvas: Node2D) -> void:
 		0.0,
 		TAU,
 		36,
-		Color(GOLD.r, GOLD.g, GOLD.b, 0.48 + _barrier_flash * 0.50),
-		4.0 if _barrier_flash > 0.0 else 2.5,
+		Color(dome_base.r, dome_base.g, dome_base.b, 0.48 + _barrier_flash * 0.50),
+		4.5 if _barrier_flash > 0.05 else 2.5,
 		true,
 	)
 
@@ -854,12 +927,28 @@ func _draw_center_refining_station(canvas: Node2D) -> void:
 	if TEX_INSTRUCTOR != null:
 		var inst_sz: float = 132.0
 		var inst_bob: float = sin(_elapsed * 2.8) * 3.0
+		var shake_x: float = sin(_elapsed * 48.0) * 6.0 * _barrier_flash if _barrier_flash > 0.05 else 0.0
+		var inst_mod: Color = Color(1.0, 0.62, 0.62, 1.0) if _barrier_flash > 0.15 else Color.WHITE
 		canvas.draw_texture_rect(
 			TEX_INSTRUCTOR,
-			Rect2(ArenaWavesRules.INSTRUCTOR_POS.x - inst_sz * 0.5, ArenaWavesRules.INSTRUCTOR_POS.y - inst_sz + 2.0 + inst_bob, inst_sz, inst_sz),
+			Rect2(ArenaWavesRules.INSTRUCTOR_POS.x - inst_sz * 0.5 + shake_x, ArenaWavesRules.INSTRUCTOR_POS.y - inst_sz + 2.0 + inst_bob, inst_sz, inst_sz),
 			false,
-			Color.WHITE,
+			inst_mod,
 		)
+
+	# 3 Hearts directly above the Instructor's head
+	var hearts_y: float = ArenaWavesRules.INSTRUCTOR_POS.y - 156.0
+	var heart_sz: float = 38.0
+	var heart_pitch: float = 44.0
+	var pill_w: float = heart_pitch * float(ArenaWavesRules.INSTRUCTOR_MAX_HEARTS) + 14.0
+	var hearts_pill: Rect2 = Rect2(ArenaWavesRules.INSTRUCTOR_POS.x - pill_w * 0.5, hearts_y - heart_sz * 0.5 - 5.0, pill_w, heart_sz + 10.0)
+	canvas.draw_rect(hearts_pill, Color(0.10, 0.11, 0.15, 0.78), true)
+	canvas.draw_rect(hearts_pill, CORAL if instructor_hearts <= 1 else GOLD, false, 2.2)
+	for h_idx: int in range(ArenaWavesRules.INSTRUCTOR_MAX_HEARTS):
+		var hx: float = ArenaWavesRules.INSTRUCTOR_POS.x + (float(h_idx) - 1.0) * heart_pitch
+		var h_tex: Texture2D = TEX_HEART_FULL if h_idx < instructor_hearts else TEX_HEART_EMPTY
+		if h_tex != null:
+			canvas.draw_texture_rect(h_tex, Rect2(hx - heart_sz * 0.5, hearts_y - heart_sz * 0.5, heart_sz, heart_sz), false, Color.WHITE)
 
 	# Boiling alchemy cauldron in front of the instructor
 	if TEX_CAULDRON != null:
@@ -938,6 +1027,10 @@ func _draw_foreground_layer(canvas: Node2D) -> void:
 func _draw_monster(canvas: Node2D, m: MonsterState) -> void:
 	var wink_sc: float = clampf(m.wink_age / ArenaWavesRules.MONSTER_WINK_IN_SEC, 0.20, 1.0)
 	var face_x: float = 1.0 if m.side < 0 else -1.0
+	if m.seg_index + 1 < m.waypoints.size():
+		var seg_dx: float = (m.waypoints[m.seg_index + 1]["pos"] as Vector2).x - (m.waypoints[m.seg_index]["pos"] as Vector2).x
+		if absf(seg_dx) > 4.0:
+			face_x = 1.0 if seg_dx > 0.0 else -1.0
 
 	if m.kind == ArenaWavesRules.EnemyKind.GROUND:
 		var tex: Texture2D = TEX_GROUND_02 if m.is_airborne_hop else TEX_GROUND_01
@@ -1003,7 +1096,10 @@ func _draw_top_hud(canvas: Node2D) -> void:
 	canvas.draw_rect(timer_rect, Color(0.16, 0.19, 0.22, 0.95), true)
 	var timer_text: String
 	var timer_col: Color
-	if pill_success_active:
+	if defeat_active:
+		timer_text = "DEFEATED!"
+		timer_col = CORAL
+	elif pill_success_active:
 		timer_text = "PILL READY!"
 		timer_col = GOLD
 	elif spawning_finished:
@@ -1011,7 +1107,11 @@ func _draw_top_hud(canvas: Node2D) -> void:
 		timer_text = "CLEAR: %d LEFT" % left
 		timer_col = CORAL
 	else:
-		timer_text = "REFINE %ds" % ceili(time_remaining)
+		var total_secs: int = ceili(time_remaining)
+		@warning_ignore("integer_division")
+		var mins: int = total_secs / 60
+		var secs: int = total_secs % 60
+		timer_text = "REFINE %d:%02d" % [mins, secs]
 		timer_col = CORAL if time_remaining <= 10.0 else GOLD
 	canvas.draw_rect(timer_rect, timer_col, false, 3.0)
 	canvas.draw_string(FONT_BOLD, Vector2(timer_rect.position.x, timer_rect.position.y + 36.0), timer_text, HORIZONTAL_ALIGNMENT_CENTER, timer_rect.size.x, 26, timer_col)

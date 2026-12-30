@@ -11,6 +11,7 @@ extends Control
 const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")
 const FONT_BOLD: Font = preload("res://art/fonts/sour_gummy_bold.tres")
 const TEX_LION_VEHICLE: Texture2D = preload("res://art/objects/pod_lion_vehicle.png")
+const TEX_HEART_EMPTY: Texture2D = preload("res://art/objects/waves_heart_empty.png")
 
 const PAPER_BG: Color = Color(0.957, 0.945, 0.918, 1.0)
 const CARD_BG: Color = Color(0.992, 0.988, 0.976, 1.0)
@@ -188,6 +189,11 @@ func _input(event: InputEvent) -> void:
 			Sfx.play_degree(0, 4, 0.05)
 			GameManager.complete_practice_round(_info, "menu")
 			return
+		elif _is_defeat_restart_required():
+			get_viewport().set_input_as_handled()
+			Sfx.play_degree(0, 4, 0.05)
+			GameManager.quit_playlist_to_menu()
+			return
 
 	if event.is_action_pressed(&"host_practice", false):
 		match _phase:
@@ -222,6 +228,8 @@ func _input(event: InputEvent) -> void:
 				Sfx.play_degree(4, 5, 0.06)
 				if _is_practice:
 					GameManager.complete_practice_round(_info, "play_real")
+				elif _is_defeat_restart_required():
+					GameManager.restart_current_minigame()
 				else:
 					GameManager.complete_minigame_round(_info, _results)
 
@@ -1086,7 +1094,11 @@ func _on_minigame_finished(results: MinigameResults) -> void:
 func _enter_results_phase() -> void:
 	_phase = Phase.RESULTS
 	_clear_ui()
-	Sfx.play_winner_jingle()
+	var is_defeat: bool = _is_defeat_restart_required()
+	if is_defeat:
+		Sfx.play_hit()
+	else:
+		Sfx.play_winner_jingle()
 
 	var norm_places: Dictionary = _results.get_normalized_placements()
 	var round_points: Dictionary = _results.compute_points()
@@ -1121,11 +1133,16 @@ func _enter_results_phase() -> void:
 
 	# Header
 	var title_lbl: Label = Label.new()
-	title_lbl.text = "%s — PRACTICE COMPLETE!" % _info.title.to_upper() if _is_practice else "%s — RESULTS!" % _info.title.to_upper()
+	if is_defeat:
+		title_lbl.text = "%s — DEFEAT!" % _info.title.to_upper()
+	elif _is_practice:
+		title_lbl.text = "%s — PRACTICE COMPLETE!" % _info.title.to_upper()
+	else:
+		title_lbl.text = "%s — RESULTS!" % _info.title.to_upper()
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_lbl.add_theme_font_override("font", FONT_BOLD)
 	title_lbl.add_theme_font_size_override("font_size", 46)
-	title_lbl.add_theme_color_override("font_color", INK_DARK)
+	title_lbl.add_theme_color_override("font_color", ACCENT_CORAL if is_defeat else INK_DARK)
 	vbox.add_child(title_lbl)
 
 	if _is_practice:
@@ -1145,8 +1162,11 @@ func _enter_results_phase() -> void:
 		sum_lbl.add_theme_color_override("font_color", ACCENT_BLUE if _results.stage_cleared else ACCENT_CORAL)
 		vbox.add_child(sum_lbl)
 
-	# Top-3 Podium
-	vbox.add_child(_build_podium(ordered_pids, norm_places, round_points))
+	# Top-3 Podium (or Defeat Banner when everyone loses)
+	if is_defeat:
+		vbox.add_child(_build_defeat_banner())
+	else:
+		vbox.add_child(_build_podium(ordered_pids, norm_places, round_points))
 
 	# Full placement list card
 	var list_card: PanelContainer = PanelContainer.new()
@@ -1167,7 +1187,8 @@ func _enter_results_phase() -> void:
 		var place: int = int(norm_places[pid])
 		var pts: int = int(round_points.get(pid, 0))
 		var detail: String = String(_results.detail_text.get(pid, ""))
-		grid.add_child(_build_result_row(pid, _ordinal(place), pts, detail, false))
+		var place_lbl: String = "LOSS" if is_defeat else _ordinal(place)
+		grid.add_child(_build_result_row(pid, place_lbl, pts, detail, is_defeat))
 
 	for sp_pid: int in _results.spectator_pids:
 		if not norm_places.has(sp_pid):
@@ -1210,6 +1231,27 @@ func _enter_results_phase() -> void:
 				GameManager.complete_practice_round(_info, "menu")
 		)
 		foot_row.add_child(menu_btn)
+	elif is_defeat:
+		var retry_btn: Button = _make_action_button(
+			"Restart Round ↻  (Click / Enter / A)",
+			ACCENT_CORAL,
+			Color.WHITE,
+			func() -> void:
+				Sfx.play_degree(2, 5, 0.06)
+				GameManager.restart_current_minigame()
+		)
+		retry_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot_row.add_child(retry_btn)
+
+		var menu_btn_d: Button = _make_action_button(
+			"Back to Menu  (Backspace / B)",
+			CARD_BG,
+			INK_DARK,
+			func() -> void:
+				Sfx.play_degree(0, 4, 0.05)
+				GameManager.quit_playlist_to_menu()
+		)
+		foot_row.add_child(menu_btn_d)
 	else:
 		var cont_btn: Button = _make_action_button(
 			"Continue to Running Scoreboard ▶  (Click / Enter / A)",
@@ -1221,6 +1263,43 @@ func _enter_results_phase() -> void:
 		)
 		cont_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		foot_row.add_child(cont_btn)
+
+
+func _is_defeat_restart_required() -> bool:
+	return _results != null and _results.require_restart and not _is_practice
+
+
+func _build_defeat_banner() -> Control:
+	var card: PanelContainer = PanelContainer.new()
+	card.custom_minimum_size = Vector2(0, 180)
+	card.add_theme_stylebox_override("panel", _make_box(Color(0.99, 0.92, 0.91, 1.0), ACCENT_CORAL, 3, 18, 28, 20))
+
+	var v: VBoxContainer = VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 12)
+	card.add_child(v)
+
+	var hearts_row: HBoxContainer = HBoxContainer.new()
+	hearts_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hearts_row.add_theme_constant_override("separation", 18)
+	v.add_child(hearts_row)
+	for _i: int in range(3):
+		var hr: TextureRect = TextureRect.new()
+		hr.texture = TEX_HEART_EMPTY
+		hr.custom_minimum_size = Vector2(64, 64)
+		hr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		hr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		hearts_row.add_child(hr)
+
+	var msg: Label = Label.new()
+	msg.text = "EVERYONE LOSES — 0 POINTS AWARDED · RESTART TO TRY AGAIN!"
+	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg.add_theme_font_override("font", FONT_BOLD)
+	msg.add_theme_font_size_override("font_size", 28)
+	msg.add_theme_color_override("font_color", ACCENT_CORAL)
+	v.add_child(msg)
+
+	return card
 
 
 func _build_podium(ordered_pids: Array[int], norm_places: Dictionary, round_points: Dictionary) -> Control:
@@ -1412,9 +1491,9 @@ func _build_pod_podium(ordered_pids: Array[int], norm_places: Dictionary, round_
 				var lion_hat: Sprite2D = Sprite2D.new()
 				lion_hat.texture = hat_tex
 				var h_sz: Vector2 = hat_tex.get_size()
-				var h_sc: float = 60.0 / maxf(1.0, maxf(h_sz.x, h_sz.y))
+				var h_sc: float = 96.0 / maxf(1.0, maxf(h_sz.x, h_sz.y))
 				lion_hat.scale = Vector2(h_sc, h_sc)
-				lion_hat.position = Vector2(target_w * 0.316, -lion_h * 0.90 - 16.0)
+				lion_hat.position = Vector2(target_w * 0.316, -lion_h * 0.86 - 24.0)
 				anchor.add_child(lion_hat)
 
 		var step_panel: PanelContainer = PanelContainer.new()

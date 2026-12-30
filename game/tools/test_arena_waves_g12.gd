@@ -64,15 +64,22 @@ func _test_spawn_points_and_preset_paths() -> void:
 	_expect(ground_cnt == 8 and flying_cnt == 4, "8 ground jumper + 4 fast flyer spawn points")
 	_expect(ArenaWavesRules.FLYING_ENEMY_SPEED > ArenaWavesRules.GROUND_ENEMY_SPEED, "Flying enemies move faster than ground enemies")
 
+	# Ground monsters stay flat on the ground/platform until jumping to a different platform
+	var g0_wps: Array[Dictionary] = spawns[0].waypoints
+	var walk_pos: Vector2 = ArenaWavesRules.evaluate_path_position(g0_wps, 0, 0.5, ArenaWavesRules.EnemyKind.GROUND, 1.0)
+	_expect(is_equal_approx(walk_pos.y, 1016.0), "Ground monster stays flat on ground while walking (got y=%.1f)" % walk_pos.y)
+	var jump_pos: Vector2 = ArenaWavesRules.evaluate_path_position(g0_wps, 1, 0.5, ArenaWavesRules.EnemyKind.GROUND, 1.0)
+	_expect(jump_pos.y < 876.0, "Ground monster arcs upward when jumping to the next platform (got y=%.1f)" % jump_pos.y)
+
 
 func _test_wave_schedule_and_herb_timing() -> void:
-	var events: Array[ArenaWavesRules.WaveSpawnEvent] = ArenaWavesRules.generate_wave_schedule(8, 60.0, 777)
-	_expect(events.size() >= 30, "8-pod 60s match generates rich multi-wave spawns")
+	var events: Array[ArenaWavesRules.WaveSpawnEvent] = ArenaWavesRules.generate_wave_schedule(8, 120.0, 777)
+	_expect(events.size() >= 30, "8-pod 120s match generates rich multi-wave spawns")
 	var g_count: int = 0
 	var f_count: int = 0
 	var used_spawns: Dictionary = {}
 	for ev: ArenaWavesRules.WaveSpawnEvent in events:
-		_expect(ev.trigger_time < 60.0, "No spawns scheduled at/after 60s")
+		_expect(ev.trigger_time < 120.0, "No spawns scheduled at/after 120s")
 		used_spawns[ev.spawn_index] = true
 		if ev.kind == ArenaWavesRules.EnemyKind.GROUND:
 			g_count += 1
@@ -83,8 +90,8 @@ func _test_wave_schedule_and_herb_timing() -> void:
 
 	var herbs: Array[Vector2] = ArenaWavesRules.get_herb_rest_positions()
 	_expect(herbs.size() == ArenaWavesRules.HERB_COUNT, "12 countdown herbs surround the instructor")
-	var last_launch: float = ArenaWavesRules.get_herb_launch_time(ArenaWavesRules.HERB_COUNT - 1, 60.0)
-	_expect(is_equal_approx(last_launch + ArenaWavesRules.HERB_FLIGHT_SEC, 60.0), "Final herb lands in pot right at 60s")
+	var last_launch: float = ArenaWavesRules.get_herb_launch_time(ArenaWavesRules.HERB_COUNT - 1, 120.0)
+	_expect(is_equal_approx(last_launch + ArenaWavesRules.HERB_FLIGHT_SEC, 120.0), "Final herb lands in pot right at 120s")
 
 
 func _test_team_kill_ranking() -> void:
@@ -95,6 +102,13 @@ func _test_team_kill_ranking() -> void:
 	var norm: Dictionary = res.get_normalized_placements()
 	_expect(int(norm[4]) == 1 and int(norm[7]) == 1, "Highest-kill Pod 2 places 1st")
 	_expect(int(norm[0]) == 5 and int(norm[8]) == 5, "Tied pods share 5th place")
+
+	# Defeat when all 3 hearts are lost awards 0 points to everyone and requires restart
+	var defeat: MinigameResults = ArenaWavesRules.build_defeat_results(pod_pids, pod_kills)
+	_expect(not defeat.stage_cleared and not defeat.award_points and defeat.require_restart, "Defeat result sets zero-point restart flags")
+	var defeat_pts: Dictionary = defeat.compute_points()
+	for pid_var: Variant in defeat_pts.keys():
+		_expect(int(defeat_pts[pid_var]) == 0, "Player %d earns 0 points on defeat" % int(pid_var))
 
 
 func _test_resources_and_placeholders() -> void:
@@ -119,6 +133,8 @@ func _test_resources_and_placeholders() -> void:
 		"res://art/objects/waves_pill_success_01.png",
 		"res://art/objects/waves_pill_success_02.png",
 		"res://art/objects/waves_pill_success_03.png",
+		"res://art/objects/waves_heart_full.png",
+		"res://art/objects/waves_heart_empty.png",
 		"res://art/ui/pod_arena_waves_title_card.png",
 		"res://art/ui/pod_arena_waves_icon.png",
 	]:

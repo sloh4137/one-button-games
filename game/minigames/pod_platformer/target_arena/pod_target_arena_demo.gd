@@ -268,9 +268,9 @@ func _draw_foreground_overlay(canvas: Control) -> void:
 			Color.WHITE,
 		)
 	if _hat_tex != null:
-		var hat_sz: float = lion_w * 0.24
-		var hat_pos: Vector2 = pod_pos + Vector2(lion_w * 0.316, -lion_h * 0.89 + 4.0)
-		canvas.draw_texture_rect(_hat_tex, Rect2(hat_pos.x - hat_sz * 0.5, hat_pos.y - hat_sz * 0.82, hat_sz, hat_sz), false, Color.WHITE)
+		var hat_sz: float = lion_w * 0.38
+		var hat_pos: Vector2 = pod_pos + Vector2(lion_w * 0.316, -lion_h * 0.85 + 4.0)
+		canvas.draw_texture_rect(_hat_tex, Rect2(hat_pos.x - hat_sz * 0.5, hat_pos.y - hat_sz * 0.78, hat_sz, hat_sz), false, Color.WHITE)
 
 	# Lion head anchor & aiming ray
 	var head: Vector2 = pod_pos + Vector2(lion_w * 0.34, -lion_h * 0.56)

@@ -9,10 +9,12 @@ enum EnemyKind {
 	FLYING,
 }
 
-const DEFAULT_SPAWN_DURATION_SEC: float = 60.0
+const DEFAULT_SPAWN_DURATION_SEC: float = 120.0
 const PORTAL_TELEGRAPH_SEC: float = 1.0
 const MONSTER_WINK_IN_SEC: float = 0.24
 const PILL_SUCCESS_ANIM_SEC: float = 2.40
+const DEFEAT_ANIM_SEC: float = 1.85
+const INSTRUCTOR_MAX_HEARTS: int = 3
 
 ## Central Instructor & Pill-Refining Cauldron (right in the middle of 1920x1080).
 const CENTER_DAIS_Y: float = 616.0
@@ -26,11 +28,12 @@ const HERB_COUNT: int = 12
 const HERB_FLIGHT_SEC: float = 0.85
 
 ## Monster speeds, hitboxes, and spawn mix.
-const GROUND_ENEMY_SPEED: float = 108.0
-const FLYING_ENEMY_SPEED: float = 195.0
+const GROUND_ENEMY_SPEED: float = 86.0
+const FLYING_ENEMY_SPEED: float = 156.0
 const GROUND_ENEMY_RADIUS: float = 34.0
 const FLYING_ENEMY_RADIUS: float = 30.0
 const FLYING_SPAWN_RATIO: float = 0.26
+const SPAWN_COUNT_SCALE: float = 0.90
 const SPAWN_POINT_COUNT: int = 12
 
 
@@ -82,78 +85,82 @@ static func get_platforms() -> Array[Rect2]:
 static func get_spawn_points() -> Array[SpawnPointSpec]:
 	var specs: Array[SpawnPointSpec] = []
 
-	# 0: Left Ground -> Mid-Left Tier 1 -> Tier 2 -> Center Dais -> Instructor
-	specs.append(_make_spawn(0, -1, EnemyKind.GROUND, Vector2(96.0, 976.0), [
-		{"pos": Vector2(96.0, 1016.0), "arc_height": 0.0},
-		{"pos": Vector2(360.0, 1016.0), "arc_height": 42.0},
-		{"pos": Vector2(540.0, 876.0), "arc_height": 110.0},
-		{"pos": Vector2(530.0, 736.0), "arc_height": 110.0},
-		{"pos": Vector2(788.0, 616.0), "arc_height": 105.0},
-		{"pos": Vector2(896.0, 616.0), "arc_height": 34.0},
+	# 0: Left Ground -> open gap [420..500] -> Mid-Left Tier 1 -> around right edge of Tier 2 (x=640) -> Center Dais -> Instructor
+	specs.append(_make_spawn(0, -1, EnemyKind.GROUND, Vector2(185.0, 976.0), [
+		{"pos": Vector2(185.0, 1016.0), "arc_height": 0.0},
+		{"pos": Vector2(460.0, 1016.0), "arc_height": 0.0},
+		{"pos": Vector2(545.0, 876.0), "arc_height": 95.0},
+		{"pos": Vector2(695.0, 876.0), "arc_height": 0.0},
+		{"pos": Vector2(605.0, 736.0), "arc_height": 95.0},
+		{"pos": Vector2(635.0, 736.0), "arc_height": 0.0},
+		{"pos": Vector2(790.0, 616.0), "arc_height": 95.0},
+		{"pos": Vector2(896.0, 616.0), "arc_height": 0.0},
 	]))
 
 	# 1: Right Ground (mirror of 0)
 	specs.append(_mirror_spawn(1, specs[0]))
 
-	# 2: Left Tier 1 -> Tier 2 -> Center Dais -> Instructor
+	# 2: Left Tier 1 -> around left edge of Tier 2 (x=270) -> Tier 2 -> around Center Dais edge -> Instructor
 	specs.append(_make_spawn(2, -1, EnemyKind.GROUND, Vector2(124.0, 836.0), [
 		{"pos": Vector2(124.0, 876.0), "arc_height": 0.0},
-		{"pos": Vector2(355.0, 876.0), "arc_height": 42.0},
-		{"pos": Vector2(385.0, 736.0), "arc_height": 110.0},
-		{"pos": Vector2(610.0, 736.0), "arc_height": 42.0},
-		{"pos": Vector2(790.0, 616.0), "arc_height": 105.0},
-		{"pos": Vector2(896.0, 616.0), "arc_height": 34.0},
+		{"pos": Vector2(215.0, 876.0), "arc_height": 0.0},
+		{"pos": Vector2(305.0, 736.0), "arc_height": 95.0},
+		{"pos": Vector2(630.0, 736.0), "arc_height": 0.0},
+		{"pos": Vector2(790.0, 616.0), "arc_height": 95.0},
+		{"pos": Vector2(896.0, 616.0), "arc_height": 0.0},
 	]))
 
 	# 3: Right Tier 1 (mirror of 2)
 	specs.append(_mirror_spawn(3, specs[2]))
 
-	# 4: Left Tier 3 -> drop-hop to Tier 2 -> jump onto Center Dais -> Instructor
+	# 4: Left Tier 3 -> off right edge (x=380) down to Tier 2 -> around Center Dais edge -> Instructor
 	specs.append(_make_spawn(4, -1, EnemyKind.GROUND, Vector2(108.0, 556.0), [
 		{"pos": Vector2(108.0, 596.0), "arc_height": 0.0},
-		{"pos": Vector2(345.0, 596.0), "arc_height": 40.0},
-		{"pos": Vector2(485.0, 736.0), "arc_height": 68.0},
-		{"pos": Vector2(618.0, 736.0), "arc_height": 38.0},
-		{"pos": Vector2(792.0, 616.0), "arc_height": 105.0},
-		{"pos": Vector2(896.0, 616.0), "arc_height": 34.0},
+		{"pos": Vector2(372.0, 596.0), "arc_height": 0.0},
+		{"pos": Vector2(470.0, 736.0), "arc_height": 48.0},
+		{"pos": Vector2(630.0, 736.0), "arc_height": 0.0},
+		{"pos": Vector2(792.0, 616.0), "arc_height": 95.0},
+		{"pos": Vector2(896.0, 616.0), "arc_height": 0.0},
 	]))
 
 	# 5: Right Tier 3 (mirror of 4)
 	specs.append(_mirror_spawn(5, specs[4]))
 
-	# 6: Left Tier 5 -> hop down to Tier 4 -> drop-hop onto Center Dais -> Instructor
+	# 6: Left Tier 5 -> off right edge (x=370) down to Tier 4 -> off right edge (x=660) down to Center Dais -> Instructor
 	specs.append(_make_spawn(6, -1, EnemyKind.GROUND, Vector2(118.0, 276.0), [
 		{"pos": Vector2(118.0, 316.0), "arc_height": 0.0},
-		{"pos": Vector2(340.0, 316.0), "arc_height": 40.0},
-		{"pos": Vector2(445.0, 456.0), "arc_height": 68.0},
-		{"pos": Vector2(630.0, 456.0), "arc_height": 40.0},
-		{"pos": Vector2(805.0, 616.0), "arc_height": 66.0},
-		{"pos": Vector2(896.0, 616.0), "arc_height": 34.0},
+		{"pos": Vector2(365.0, 316.0), "arc_height": 0.0},
+		{"pos": Vector2(455.0, 456.0), "arc_height": 48.0},
+		{"pos": Vector2(652.0, 456.0), "arc_height": 0.0},
+		{"pos": Vector2(795.0, 616.0), "arc_height": 48.0},
+		{"pos": Vector2(896.0, 616.0), "arc_height": 0.0},
 	]))
 
 	# 7: Right Tier 5 (mirror of 6)
 	specs.append(_mirror_spawn(7, specs[6]))
 
-	# 8: Left High-Air Flyer -> sweeping aerial dive to Cauldron
-	specs.append(_make_spawn(8, -1, EnemyKind.FLYING, Vector2(92.0, 184.0), [
-		{"pos": Vector2(92.0, 184.0), "arc_height": 0.0},
-		{"pos": Vector2(420.0, 212.0), "arc_height": 0.0},
-		{"pos": Vector2(685.0, 382.0), "arc_height": 0.0},
+	# 8: Top-Left Corner Flyer -> swoops through Tier 5 gap [370..780] & right of Tier 4 (x>660) to Cauldron
+	specs.append(_make_spawn(8, -1, EnemyKind.FLYING, Vector2(84.0, 148.0), [
+		{"pos": Vector2(84.0, 148.0), "arc_height": 0.0},
+		{"pos": Vector2(475.0, 185.0), "arc_height": 0.0},
+		{"pos": Vector2(705.0, 355.0), "arc_height": 0.0},
 		{"pos": Vector2(896.0, 554.0), "arc_height": 0.0},
 	]))
 
-	# 9: Right High-Air Flyer (mirror of 8)
+	# 9: Top-Right Corner Flyer (mirror of 8)
 	specs.append(_mirror_spawn(9, specs[8]))
 
-	# 10: Left Mid-Air Flyer -> fast weaving flight to Cauldron
-	specs.append(_make_spawn(10, -1, EnemyKind.FLYING, Vector2(92.0, 468.0), [
-		{"pos": Vector2(92.0, 468.0), "arc_height": 0.0},
-		{"pos": Vector2(385.0, 386.0), "arc_height": 0.0},
-		{"pos": Vector2(665.0, 496.0), "arc_height": 0.0},
+	# 10: Bottom-Left Corner Flyer -> skims low beneath Tier 1, rises past P1, threads gap [640..750] to Cauldron
+	specs.append(_make_spawn(10, -1, EnemyKind.FLYING, Vector2(84.0, 956.0), [
+		{"pos": Vector2(84.0, 956.0), "arc_height": 0.0},
+		{"pos": Vector2(885.0, 956.0), "arc_height": 0.0},
+		{"pos": Vector2(885.0, 815.0), "arc_height": 0.0},
+		{"pos": Vector2(695.0, 680.0), "arc_height": 0.0},
+		{"pos": Vector2(695.0, 558.0), "arc_height": 0.0},
 		{"pos": Vector2(896.0, 566.0), "arc_height": 0.0},
 	]))
 
-	# 11: Right Mid-Air Flyer (mirror of 10)
+	# 11: Bottom-Right Corner Flyer (mirror of 10)
 	specs.append(_mirror_spawn(11, specs[10]))
 
 	return specs
@@ -182,7 +189,8 @@ static func get_herb_launch_time(herb_index: int, spawn_duration_sec: float) -> 
 
 
 ## Evaluates a monster's position along its pre-set waypoint path given segment index & progress [0..1].
-## Ground monsters follow parabolic hop arcs; flying monsters glide with a light wing-bob wave.
+## Ground monsters walk steadily along flat surfaces and only jump when moving to the next platform;
+## flying monsters glide with a light wing-bob wave.
 static func evaluate_path_position(
 	waypoints: Array[Dictionary],
 	seg_index: int,
@@ -201,13 +209,8 @@ static func evaluate_path_position(
 	var base: Vector2 = a.lerp(b, u)
 
 	if kind == EnemyKind.GROUND:
-		var arc_h: float = float(waypoints[seg_index + 1].get("arc_height", 44.0))
-		# If walking across a flat platform segment (arc_height <= 45), perform 2 rhythmic hops;
-		# if jumping between platforms (arc_height > 45), perform 1 clean high jump arc!
-		if arc_h <= 45.0:
-			var hop_u: float = fmod(u * 2.0, 1.0)
-			base.y -= 4.0 * arc_h * hop_u * (1.0 - hop_u)
-		else:
+		var arc_h: float = float(waypoints[seg_index + 1].get("arc_height", 0.0))
+		if arc_h > 0.0:
 			base.y -= 4.0 * arc_h * u * (1.0 - u)
 	else:
 		base.y += sin(elapsed * 6.5 + u * PI) * 14.0
@@ -241,7 +244,8 @@ static func generate_wave_schedule(
 
 	while wave_time <= last_allowed_trigger:
 		@warning_ignore("integer_division")
-		var wave_size: int = clampi(pods + 1 + ((wave_num - 1) / 2), 3, SPAWN_POINT_COUNT)
+		var raw_wave_size: int = clampi(pods + 1 + ((wave_num - 1) / 2), 3, SPAWN_POINT_COUNT)
+		var wave_size: int = clampi(roundi(float(raw_wave_size) * SPAWN_COUNT_SCALE), 2, SPAWN_POINT_COUNT)
 		# Keep flying enemies strictly less common (~25%, capped by 4 flying spawn points)
 		var max_flyers: int = mini(flying_indices.size(), maxi(1, int(floor(float(wave_size) * FLYING_SPAWN_RATIO))))
 		var flyer_count: int = 0 if (wave_num == 1 and wave_size <= 3) else mini(max_flyers, maxi(1, roundi(float(wave_size) * FLYING_SPAWN_RATIO)))
@@ -273,8 +277,8 @@ static func generate_wave_schedule(
 			ev.kind = int(chosen_spawns[j]["kind"]) as EnemyKind
 			events.append(ev)
 
-		# Escalate cadence gently from 8.4s -> 6.6s across the 60s refining timer
-		var interval: float = clampf(8.4 - float(wave_num - 1) * 0.30, 6.6, 8.4)
+		# Escalate cadence gently from 17.2s -> 13.6s across the 2-minute refining timer
+		var interval: float = clampf(17.2 - float(wave_num - 1) * 0.60, 13.6, 17.2)
 		wave_time += interval
 		wave_num += 1
 
@@ -407,6 +411,39 @@ static func build_results(
 	else:
 		results.summary = "Purifying Pill Complete!"
 
+	return results
+
+
+## Builds a zero-point Defeat result when the Instructor loses all 3 hearts.
+## Everyone loses (0 pts) and MinigameShell prompts to restart the round.
+static func build_defeat_results(
+	pod_pids: Dictionary,
+	pod_kills: Dictionary,
+) -> MinigameResults:
+	var pod_ids: Array[int] = []
+	for pod_var: Variant in pod_pids.keys():
+		pod_ids.append(int(pod_var))
+	pod_ids.sort()
+
+	var ranked_groups: Array = []
+	for pod_id: int in pod_ids:
+		var pids_arr: Array = pod_pids[pod_id] as Array
+		ranked_groups.append({
+			"rank": 1,
+			"pids": pids_arr.duplicate(),
+		})
+
+	var results: MinigameResults = MinigameResults.from_team_groups(ranked_groups)
+	results.stage_cleared = false
+	results.award_points = false
+	results.require_restart = true
+	results.summary = "The Instructor lost all 3 hearts! Everyone loses (0 pts) — restart the round!"
+	for pod_id: int in pod_ids:
+		var kc: int = int(pod_kills.get(pod_id, 0))
+		var noun: String = "monster" if kc == 1 else "monsters"
+		var pids_arr: Array = pod_pids[pod_id] as Array
+		for pid_var: Variant in pids_arr:
+			results.detail_text[int(pid_var)] = "Pod %d · %d %s (Failed)" % [pod_id, kc, noun]
 	return results
 
 

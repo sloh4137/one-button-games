@@ -14,6 +14,7 @@ const FONT_BOLD: Font = preload("res://art/fonts/sour_gummy_bold.tres")
 const TEXT_GOLD: Color = Color("#f2c94c")
 const TEXT_JADE: Color = Color("#4fd1a5")
 const TEXT_PURPLE: Color = Color("#d291ff")
+const TEXT_CORAL: Color = Color("#e0533c")
 
 var stage: ArenaWavesStage = null
 
@@ -23,6 +24,7 @@ var _banner_label: Label = null
 var _banner_tween: Tween = null
 
 var _pill_celebrating: bool = false
+var _defeat_ending: bool = false
 var _pod_bots: Dictionary = {}
 
 
@@ -37,6 +39,7 @@ func setup(players: Array[Player], p_options: Dictionary = {}) -> void:
 	var rng_seed: int = int(options.get("seed", 0))
 
 	_pill_celebrating = false
+	_defeat_ending = false
 	_pod_bots.clear()
 
 	_build_scene_tree()
@@ -93,6 +96,10 @@ func _physics_process(delta: float) -> void:
 		if stage != null and stage.step_pill_success(delta):
 			_emit_final_results()
 		return
+	if _defeat_ending:
+		if stage != null and stage.step_defeat(delta):
+			_emit_final_results()
+		return
 
 	var held_map: Dictionary = {}
 	for p: Player in active_players:
@@ -119,6 +126,16 @@ func _physics_process(delta: float) -> void:
 	if not kills.is_empty():
 		Sfx.play_degree(4, 5, 0.06)
 
+	var hearts_lost: int = int(events.get("hearts_lost", 0))
+	if bool(events.get("instructor_defeated", false)):
+		_begin_defeat()
+		return
+	if hearts_lost > 0:
+		Sfx.play_hit()
+		var rem_hearts: int = int(events.get("instructor_hearts", 0))
+		var h_noun: String = "HEART" if rem_hearts == 1 else "HEARTS"
+		_show_banner("INSTRUCTOR HIT! %d %s LEFT!" % [rem_hearts, h_noun], TEXT_CORAL, 1.25)
+
 	if bool(events.get("spawning_just_stopped", false)) and not bool(events.get("all_cleared", false)):
 		_show_banner("FINAL HERB IN — CLEAR THE LAST MONSTERS!", TEXT_GOLD, 1.65)
 		Sfx.play_degree(4, 5, 0.14)
@@ -128,7 +145,7 @@ func _physics_process(delta: float) -> void:
 
 
 func bot_think(pid: int, delta: float) -> void:
-	if not is_running or _pill_celebrating or stage == null:
+	if not is_running or _pill_celebrating or _defeat_ending or stage == null:
 		Players.set_bot_input(pid, false)
 		return
 	var rig: PodRig = stage.get_pod_for_pid(pid)
@@ -155,7 +172,7 @@ func bot_think(pid: int, delta: float) -> void:
 
 
 func _begin_pill_success() -> void:
-	if _pill_celebrating:
+	if _pill_celebrating or _defeat_ending:
 		return
 	_pill_celebrating = true
 	is_running = false
@@ -168,6 +185,22 @@ func _begin_pill_success() -> void:
 		stage.start_pill_success_animation()
 	_show_banner("PURIFYING PILL COMPLETE!", TEXT_GOLD, 2.25)
 	Sfx.play_winner_jingle()
+
+
+func _begin_defeat() -> void:
+	if _defeat_ending or _pill_celebrating:
+		return
+	_defeat_ending = true
+	is_running = false
+
+	for p: Player in active_players:
+		if Players.is_bot(p.pid):
+			Players.set_bot_input(p.pid, false)
+
+	if stage != null:
+		stage.start_defeat_animation()
+	_show_banner("ALL 3 HEARTS LOST — EVERYONE LOSES!", TEXT_CORAL, 1.75)
+	Sfx.play_monster_roar()
 
 
 func _emit_final_results() -> void:

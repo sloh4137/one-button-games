@@ -57,5 +57,7 @@ Replace any `placeholder` PNG below with your Affinity by Canva export under the
 | Purifying pill success (frame 1) | `game/art/objects/waves_pill_success_01.png` | 384×384 | placeholder | Pill emerging from cauldron once the last monster falls |
 | Purifying pill success (frame 2) | `game/art/objects/waves_pill_success_02.png` | 384×384 | placeholder | Purifying pill rising with golden rays |
 | Purifying pill success (frame 3) | `game/art/objects/waves_pill_success_03.png` | 384×384 | placeholder | Purifying pill complete celebration frame |
+| Instructor heart (full) | `game/art/objects/waves_heart_full.png` | 128×128 | placeholder | Full heart displayed above the instructor (3 total) |
+| Instructor heart (empty / lost) | `game/art/objects/waves_heart_empty.png` | 128×128 | placeholder | Empty cracked heart after a monster hits the instructor |
 | Stage 7 Title Card | `game/art/ui/pod_arena_waves_title_card.png` | 800×600 | placeholder | Shown on the mini-game intro screen |
 | Stage 7 Menu Icon | `game/art/ui/pod_arena_waves_icon.png` | 400×300 | placeholder | Shown on the Free Play menu card |
