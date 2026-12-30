@@ -26,6 +26,10 @@ const ACCENT_GREEN: Color = Color("#4c9f50")
 const ACCENT_CORAL: Color = Color("#ca3c25")
 const ACCENT_GOLD: Color = Color("#d9a416")
 
+const GAMES_PER_PAGE: int = 4
+
+static var _saved_page_index: int = 0
+
 const SCALE_CHOICES: Array[Dictionary] = [
 	{"preset": "major", "root": 0, "label": "C Major (Default)"},
 	{"preset": "major_pentatonic", "root": 0, "label": "C Major Pentatonic"},
@@ -53,6 +57,14 @@ var _cursor: HostCursor = null
 var _summary_label: Label = null
 var _status_label: Label = null
 var _gamepad_banner: Label = null
+
+var _all_games: Array[MinigameInfo] = []
+var _current_page: int = 0
+var _total_pages: int = 1
+var _games_grid: GridContainer = null
+var _page_bar: HBoxContainer = null
+var _page_label: Label = null
+var _page_panels: Dictionary = {}     # "page_prev" | "page_next" -> { "panel": PanelContainer, "style": StyleBoxFlat }
 
 var _game_cards: Array[GameCardWidget] = []
 var _action_panels: Dictionary = {}   # id -> { "panel": PanelContainer, "style": StyleBoxFlat }
@@ -87,6 +99,13 @@ func _exit_tree() -> void:
 			ButtonHub.host_gamepad_disconnected.disconnect(_on_gamepad_disconnected)
 		if ButtonHub.host_gamepad_changed.is_connected(_on_gamepad_changed):
 			ButtonHub.host_gamepad_changed.disconnect(_on_gamepad_changed)
+	if Players != null and Players.bots_changed.is_connected(_on_roster_changed):
+		Players.bots_changed.disconnect(_on_roster_changed)
+	if Sfx != null:
+		if Sfx.note_mode_changed.is_connected(_on_audio_changed):
+			Sfx.note_mode_changed.disconnect(_on_audio_changed)
+		if Sfx.scale_changed.is_connected(_on_scale_changed):
+			Sfx.scale_changed.disconnect(_on_scale_changed)
 
 
 func _connect_signals() -> void:
@@ -103,7 +122,54 @@ func _connect_signals() -> void:
 	_cursor.outside_clicked.connect(_on_cursor_outside_clicked)
 
 
+## Pure pagination helpers (tested in test_g5_checks.py).
+static func compute_page_count(item_count: int, per_page: int = GAMES_PER_PAGE) -> int:
+	if item_count <= 0:
+		return 1
+	var page_sz: int = maxi(1, per_page)
+	@warning_ignore("integer_division")
+	return (item_count + page_sz - 1) / page_sz
+
+
+static func get_page_slice(item_count: int, page_index: int, per_page: int = GAMES_PER_PAGE) -> Dictionary:
+	var page_sz: int = maxi(1, per_page)
+	var total: int = compute_page_count(item_count, page_sz)
+	var clamped_page: int = clampi(page_index, 0, total - 1)
+	var start_idx: int = clamped_page * page_sz
+	var end_idx: int = mini(item_count, start_idx + page_sz)
+	return {
+		"page": clamped_page,
+		"total_pages": total,
+		"start": start_idx,
+		"end": end_idx,
+	}
+
+
 func _input(event: InputEvent) -> void:
+	if _modal_mode == "none" and _total_pages > 1:
+		if event is InputEventKey:
+			var kev: InputEventKey = event as InputEventKey
+			if kev.pressed and not kev.echo:
+				if kev.keycode == KEY_PAGEUP:
+					get_viewport().set_input_as_handled()
+					_change_page(-1, "")
+					return
+				elif kev.keycode == KEY_PAGEDOWN:
+					get_viewport().set_input_as_handled()
+					_change_page(1, "")
+					return
+		elif event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if mb.pressed:
+				if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+					get_viewport().set_input_as_handled()
+					_change_page(-1, "")
+					return
+				elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+					get_viewport().set_input_as_handled()
+					_change_page(1, "")
+					return
+
 	if event is InputEventMouseMotion and _modal_mode == "none":
 		var changed: bool = false
 		for gc: GameCardWidget in _game_cards:
@@ -166,28 +232,36 @@ func _build_ui() -> void:
 	_gamepad_banner.add_theme_color_override("font_color", ACCENT_CORAL)
 	vbox.add_child(_gamepad_banner)
 
-	# Picker section title
+	# Picker section title + pagination bar
+	var pick_row: HBoxContainer = HBoxContainer.new()
+	pick_row.add_theme_constant_override("separation", 16)
+	vbox.add_child(pick_row)
+
 	var pick_lbl: Label = Label.new()
 	pick_lbl.text = "PICK A MINI-GAME (FREE PLAY)"
+	pick_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pick_lbl.add_theme_font_override("font", FONT_BOLD)
 	pick_lbl.add_theme_font_size_override("font_size", 24)
 	pick_lbl.add_theme_color_override("font_color", ACCENT_BLUE)
-	vbox.add_child(pick_lbl)
+	pick_row.add_child(pick_lbl)
 
-	# Mini-game cards grid
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 20)
-	grid.add_theme_constant_override("v_separation", 16)
-	vbox.add_child(grid)
+	_page_bar = _build_page_bar()
+	pick_row.add_child(_page_bar)
 
-	_game_cards.clear()
-	for info: MinigameInfo in MinigameRegistry.get_all():
-		var gc: GameCardWidget = _build_game_card(info)
-		_game_cards.append(gc)
-		grid.add_child(gc.panel)
+	# Mini-game cards grid (renders only the current page's cards)
+	_games_grid = GridContainer.new()
+	_games_grid.columns = 2
+	_games_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_games_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_games_grid.add_theme_constant_override("h_separation", 20)
+	_games_grid.add_theme_constant_override("v_separation", 16)
+	vbox.add_child(_games_grid)
+
+	_all_games = MinigameRegistry.get_all()
+	_total_pages = compute_page_count(_all_games.size(), GAMES_PER_PAGE)
+	_current_page = clampi(_saved_page_index, 0, _total_pages - 1)
+	_rebuild_page_cards()
 
 	# Bottom action bar + status
 	vbox.add_child(_build_action_bar())
@@ -244,6 +318,106 @@ func _build_header() -> Control:
 	h.add_child(right)
 
 	return card
+
+
+func _build_page_bar() -> HBoxContainer:
+	var h: HBoxContainer = HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_END
+	h.add_theme_constant_override("separation", 10)
+	_page_panels.clear()
+
+	_add_page_btn(h, "page_prev", "◀ Prev")
+
+	var pill: PanelContainer = PanelContainer.new()
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pill.add_theme_stylebox_override("panel", _make_box(CARD_BG, BORDER_SUBTLE, 2, 12, 16, 6))
+	h.add_child(pill)
+
+	_page_label = Label.new()
+	_page_label.text = "Page 1 / 1"
+	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_page_label.add_theme_font_override("font", FONT_BOLD)
+	_page_label.add_theme_font_size_override("font_size", 18)
+	_page_label.add_theme_color_override("font_color", INK_DARK)
+	pill.add_child(_page_label)
+
+	_add_page_btn(h, "page_next", "Next ▶")
+	return h
+
+
+func _add_page_btn(parent: HBoxContainer, id: String, text: String) -> void:
+	var st: StyleBoxFlat = _make_box(CARD_BG, ACCENT_BLUE, 2, 12, 16, 6)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.add_theme_stylebox_override("panel", st)
+	parent.add_child(panel)
+
+	var lbl: Label = Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", FONT_BOLD)
+	lbl.add_theme_font_size_override("font_size", 18)
+	lbl.add_theme_color_override("font_color", ACCENT_BLUE)
+	panel.add_child(lbl)
+
+	_page_panels[id] = {"panel": panel, "style": st}
+
+
+func _rebuild_page_cards() -> void:
+	if _games_grid == null:
+		return
+	for child: Node in _games_grid.get_children():
+		_games_grid.remove_child(child)
+		child.queue_free()
+	_game_cards.clear()
+
+	var sl: Dictionary = get_page_slice(_all_games.size(), _current_page, GAMES_PER_PAGE)
+	_current_page = int(sl["page"])
+	_total_pages = int(sl["total_pages"])
+	var start_idx: int = int(sl["start"])
+	var end_idx: int = int(sl["end"])
+
+	for i: int in range(start_idx, end_idx):
+		var gc: GameCardWidget = _build_game_card(_all_games[i])
+		_game_cards.append(gc)
+		_games_grid.add_child(gc.panel)
+
+	# Keep remaining grid slots filled with invisible spacers so partial last pages
+	# preserve the exact same card size & alignment as full pages.
+	var missing: int = GAMES_PER_PAGE - _game_cards.size()
+	for _s: int in range(missing):
+		var spacer: Control = Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_games_grid.add_child(spacer)
+
+	if _page_bar != null:
+		_page_bar.visible = _total_pages > 1
+	if _page_label != null:
+		var dots: PackedStringArray = PackedStringArray()
+		for p_idx: int in range(_total_pages):
+			dots.append("●" if p_idx == _current_page else "○")
+		_page_label.text = "Page %d / %d   %s" % [_current_page + 1, _total_pages, " ".join(dots)]
+
+
+func _change_page(delta_pages: int, keep_focus_id: String) -> void:
+	if _total_pages <= 1:
+		return
+	_current_page = posmod(_current_page + delta_pages, _total_pages)
+	_saved_page_index = _current_page
+	Sfx.play_degree(2 if delta_pages > 0 else 0, 5, 0.04)
+	_rebuild_page_cards()
+	_refresh_all()
+	_register_targets()
+	var focus_id: String = keep_focus_id
+	if focus_id == "":
+		if not _game_cards.is_empty():
+			focus_id = "game_%s" % _game_cards[0].info.id
+		else:
+			focus_id = "act_join"
+	_cursor.focus_target.call_deferred(focus_id, true)
+	_refresh_focus_styles()
 
 
 func _build_game_card(info: MinigameInfo) -> GameCardWidget:
@@ -582,6 +756,12 @@ func _register_targets() -> void:
 		_cursor.set_targets(targets, "confirm_cancel")
 		return
 
+	if _total_pages > 1:
+		for pid: String in ["page_prev", "page_next"]:
+			var pd: Dictionary = _page_panels.get(pid, {}) as Dictionary
+			if not pd.is_empty():
+				targets.append(HostCursor.Target.new(pid, "page", pd["panel"] as Control, true, {}))
+
 	for gc: GameCardWidget in _game_cards:
 		targets.append(HostCursor.Target.new(
 			"game_%s" % gc.info.id,
@@ -615,6 +795,11 @@ func _refresh_focus_styles() -> void:
 		if gc.practice_style != null:
 			gc.practice_style.bg_color = Color(0.30, 0.45, 0.60, 0.30) if gc.practice_hovered else Color(0.30, 0.45, 0.60, 0.14)
 
+	for pid_var: Variant in _page_panels.keys():
+		var pid_key: String = String(pid_var)
+		var st: StyleBoxFlat = (_page_panels[pid_key] as Dictionary)["style"] as StyleBoxFlat
+		st.bg_color = CARD_HOVER_BG if (pid_key == fid and _modal_mode == "none") else CARD_BG
+
 	for aid_var: Variant in _action_panels.keys():
 		var aid: String = String(aid_var)
 		var st: StyleBoxFlat = (_action_panels[aid] as Dictionary)["style"] as StyleBoxFlat
@@ -639,6 +824,9 @@ func _on_cursor_focus_changed(target: HostCursor.Target) -> void:
 	_refresh_focus_styles()
 	if target == null or _modal_mode != "none":
 		return
+	if target.kind == "page":
+		_status_label.text = "Page %d of %d — Click / Enter / A to flip pages (or Mouse Wheel / PgUp / PgDn)" % [_current_page + 1, _total_pages]
+		return
 	if target.kind == "minigame":
 		var gc: GameCardWidget = target.meta.get("card", null) as GameCardWidget
 		if gc != null:
@@ -660,6 +848,9 @@ func _on_cursor_confirm_pressed(target: HostCursor.Target) -> void:
 		return
 
 	match target.kind:
+		"page":
+			var delta_p: int = -1 if target.id == "page_prev" else 1
+			_change_page(delta_p, target.id)
 		"minigame":
 			var gc: GameCardWidget = target.meta.get("card", null) as GameCardWidget
 			if gc == null:
@@ -824,13 +1015,17 @@ func _handle_confirm_action(id: String) -> void:
 
 
 func _on_gamepad_disconnected(device_name: String) -> void:
-	if _gamepad_banner != null:
+	if not is_inside_tree():
+		return
+	if is_instance_valid(_gamepad_banner):
 		_gamepad_banner.text = "Host controller disconnected (%s) — keyboard arrows / Enter / Backspace remain active." % device_name
 		_gamepad_banner.visible = true
 
 
 func _on_gamepad_changed(connected: bool, _device_name: String) -> void:
-	if connected and _gamepad_banner != null:
+	if not is_inside_tree():
+		return
+	if connected and is_instance_valid(_gamepad_banner):
 		_gamepad_banner.visible = false
 
 

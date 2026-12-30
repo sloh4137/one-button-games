@@ -9,6 +9,8 @@ const MINIGAME_PATHS: Array[String] = [
 	"res://minigames/reaction/blocking_arrows/info.tres",
 	"res://minigames/rhythm/cultivating_qi/info.tres",
 	"res://minigames/flappy_sword/info.tres",
+	"res://minigames/pod_platformer/target_arena/info.tres",
+	"res://minigames/pod_platformer/arena_waves/info.tres",
 	"res://minigames/press_to_win/info.tres",
 	"res://minigames/press_to_win/info_team.tres",
 ]

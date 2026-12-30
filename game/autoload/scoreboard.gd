@@ -150,7 +150,7 @@ func apply_round_results(
 	var raw_placements: Dictionary = results.placements if results != null else {}
 	var spectators: Array[int] = results.spectator_pids.duplicate() if results != null else []
 	var norm_placements: Dictionary = normalize_placements(raw_placements)
-	var deltas: Dictionary = calculate_round_points(raw_placements, spectators)
+	var deltas: Dictionary = results.compute_points() if results != null else calculate_round_points(raw_placements, spectators)
 
 	var new_totals: Dictionary = {}
 	for pid_var: Variant in participant_pids.keys():

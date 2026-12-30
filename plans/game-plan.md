@@ -605,12 +605,12 @@ All four closing story stages share one reusable **4-player cooperative pod rig*
   - **Player 4:** Shoot / Aim (hold to sweep an **aiming ray** up and down and charge; release to fire)
 - **Aiming direction (decided):** **auto-aim direction**—the shooter automatically faces/aims toward the desired target direction (no double-tap-to-flip needed); holding the button sweeps the vertical angle and charges, releasing fires.
 - **Visual rig (decided):** looks like a **Chinese lion dance costume/vehicle overlaid over all 4 characters** (drawn as **slightly transparent placeholder art** for now so all 4 characters remain clearly visible underneath/inside, showing who is driving Left, Right, Jump, and Shoot!), accompanied by floating swords (Arena Fighter) or a basketball (Basketball).
-- **Full pods:** `needs_full_pods = true` (uses the existing join-screen full-pod tracking; non-full pods sit out or — Artistic Director call — optionally receive bot fill-ins in Story Mode).
+- **Full pods:** `needs_full_pods = true` (decided: partial pods cannot participate and sit out as spectators with 0 points).
 
 #### Shared Arena Fighter Core & 3 Story Variants
-- **Floating swords aiming:** when the shooter holds their button, floating swords charge around them and an aiming ray sweeps up and down (auto-oriented toward the target direction); releasing fires a sword along the ray.
-- **Stage 6 — Arena Fighter: Training PvP:** pods battle each other across a platform arena.
-- **Stage 7 — Arena Fighter: Platform Waves (Co-op):** all pods fight waves of enemies spread across multiple platforms.
+- **Floating swords aiming (decided):** each pod starts with **3 floating swords** circling horizontally/slightly tilted around the lion's head (tips matching auto-face direction). Holding Shoot stops circling, shows a sweeping up/down aiming ray, tilts all ready swords along the ray, and highlights the next sword to fire; releasing fires that sword along the ray (playing the shooting-forward animation) and starts a **5-second Qi-forming recharge animation** in that circling slot (0 swords = cannot attack).
+- **Stage 6 — Lion Target Arena (G11):** all full pods share one fixed platform arena competing to break scattered targets (`n / 2` targets on the field at a time; breaking plays a break animation and forms a new target some distance away, always high enough to shoot over a grounded stunned pod). Hitting another pod stuns it for **2 seconds**, letting pods jump to body-block rival shots since sword regeneration (5s) takes longer than recovering from stun (2s).
+- **Stage 7 — Pill-Refining Platform Waves (G12a):** instructor refines a purifying pill for the giant monster in the center of the arena while 12 surrounding herbs fly one-by-one into the cauldron as the 60s countdown. Waves of slow jumping ground monsters and rarer fast flying monsters teleport in from 12 side portals (1s portal telegraph → wink-in) along pre-set paths toward the instructor. After 60s, spawning stops; killing the last monster freezes everyone and plays the Purifying Pill completion animation. Ranked by most monster kills per pod.
 - **Stage 8 — Arena Fighter: Boss Fight:** all pods team up on the same arena to take down the giant monster (introduced in Stage 5); pods can **collide with each other**, creating chaotic teamwork.
 - **Placeholder art (`game/art/`):** Chinese lion dance vehicle overlay (slightly transparent placeholder), floating sword + fired sword projectile, aiming ray/reticle, arena platforms & ground, normal enemies (1–2 types), giant boss (idle, attack telegraphs, hit, defeated), arena & boss backgrounds, HP bars, title cards & icons.
 
@@ -691,20 +691,20 @@ Each milestone is one small, testable vertical slice. **All gameplay milestones 
 - Generated 12 unmistakable placeholder PNGs in `game/art/` via `game/tools/generate_flappy_sword_placeholders.py` (including the translucent Chinese lion dance vehicle cache) and documented them in `minigames/flappy_sword/ART.md`.
 - **Done when:** a full round transitions cleanly from normal walls → monster peeking from top scenery & roar → onscreen monster chasing with purple Qi walls → lion-dance vehicle cache finish, ranks fairly by course distance, reports whether at least one player reached the end, and stays clearly readable at 8, 20, and 32 players.
 
-### Upcoming milestones (starting with G11 — 4-Player Pod Platformer Rig & Arena PvP!)
+### G11: 4-Player Pod Platformer Rig + Lion Target Arena (Story #6) — ✅ Complete
+- Confirmed Artistic Director calls: strictly full pods only (`needs_full_pods = true`, partial pods sit out); shared fixed platform arena where all pods compete to break scattered targets (`n / 2` targets active at once); **3 floating swords** circling horizontally/slightly tilted around the lion's head with tips matching auto-face direction; holding Shoot stops circling, sweeps the aiming ray up & down, tilts ready swords along the ray, and highlights the next sword to fire; releasing plays the sword shooting-forward animation and triggers a **5-second Qi-forming recharge animation** per sword (0 swords cannot attack); targets play forming/idle/break animations and respawn some distance away high enough to shoot over grounded stunned pods; hitting another pod stuns it for **2 seconds** (enabling tactical jump-blocking).
+- Built reusable `minigames/pod_platformer/shared/` (`PodPlatformerRules`, `PodRig`, `PodPlatformerBot`) and Stage 6 `minigames/pod_platformer/target_arena/` (`PodTargetArenaStage`, `PodTargetArena`, `PodTargetArenaDemo`, `pod_target_arena.tscn`, `info.tres`), wired into `MinigameRegistry` and `MinigameShell` (layout-matched 4-seat Ready Check + live looping title demo).
+- Generated 21 unmistakable placeholder PNGs in `game/art/` via `game/tools/generate_pod_platformer_placeholders.py` (including translucent normal & stunned Chinese lion dance overlays, sword shooting/Qi frames, and target forming/break frames) and documented them in `game/minigames/pod_platformer/ART.md`.
+- **Done when:** 2–8 full pods (keyboard + bots) move, jump across platforms, sweep-aim, fire/recharge floating swords, jump-block/stun rivals, break targets, and finish a match with correct pod team placements and scoreboard points.
 
-### G11: 4-Player Pod Platformer Rig + Arena Fighter PvP (Story #6)
-- Confirm Artistic Director calls on partial-pod behavior and PvP scoring (fixed roles, auto-aim direction, and slightly transparent **Chinese lion dance vehicle** overlay locked in).
-- Build the reusable `minigames/pod_platformer/shared/` rig: fixed roles per pod (1=Left, 2=Right, 3=Jump, 4=Shoot) under a slightly transparent **Chinese lion dance vehicle** overlay showing all 4 characters (auto-aim direction; hold to sweep aiming ray & charge floating swords, release to fire), plus pod-aware bots and layout-matched Ready Check showing each player's fixed role on their pod rig.
-- Build **Arena Fighter: Training PvP** (pods battling each other across platforms).
-- Generate unmistakable placeholder PNGs in `game/art/` and document them in `minigames/pod_platformer/ART.md`.
-- **Done when:** 2–8 full pods (keyboard + bots) move, jump, sweep-aim, fire floating swords, and finish a PvP match with correct pod placements and scoreboard points.
+### Upcoming milestones (starting with G12 — Arena Fighter Platform Waves & Boss Fight!)
 
 ### G12: Arena Fighter — Platform Waves (Story #7) & Boss Fight (Story #8)
-- Confirm Artistic Director calls on enemy archetypes, boss attack phases, pod-to-pod collision feel, and co-op vs. MVP scoring.
-- Build **Arena Fighter: Platform Waves** (multi-platform enemy waves) and **Arena Fighter: Boss Fight** (giant monster boss + pod-to-pod collisions) on top of the G11 pod rig.
-- Generate unmistakable placeholder PNGs in `game/art/` (enemies, boss states, telegraphs, backgrounds) and update `minigames/pod_platformer/ART.md`.
-- **Done when:** both co-op variants run smoothly at 2–8 full pods, boss phases and pod collisions feel punchy and readable, and victory/defeat resolves cleanly to the scoreboard.
+- **Stage 7 — Pill-Refining Platform Waves — ✅ Complete:**
+  - Confirmed Artistic Director design: instructor in the middle refining a purifying pill with 12 surrounding herbs arcing into the cauldron across the 60s countdown; 12 side spawn points (6 left + 6 right) with 1s portal telegraph → monster wink-in; pre-set waypoint paths for slow jumping ground monsters and rarer fast flying monsters; escalating waves for 2–8 full pods; after 60s spawning stops and killing the final monster freezes pods and plays the Purifying Pill completion animation; pods ranked by most monster kills with full-pod lion podiums.
+  - Built `minigames/pod_platformer/arena_waves/` (`ArenaWavesRules`, `ArenaWavesStage`, `ArenaWaves`, `ArenaWavesDemo`, `arena_waves.tscn`, `info.tres`), wired into `MinigameRegistry` and `MinigameShell`, generated 20 placeholder PNGs via `generate_arena_waves_placeholders.py`, and documented them in `minigames/pod_platformer/ART.md`.
+- **Stage 8 — Boss Fight — Upcoming:**
+  - Confirm Artistic Director calls on boss attack phases, pod-to-pod collision feel, and co-op vs. MVP scoring, then build `arena_boss/` on top of the shared pod rig.
 
 ### G13: Post-Celebration Basketball (Story #9)
 - Confirm Artistic Director calls on team vs. FFA hoop setup, match length/score target, and ball-steal/rebound rules.
@@ -782,6 +782,7 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
 ---
 
 ## 11. Open Artistic Director Decisions (resolved just-in-time before each milestone)
-**G10 (Flappy Sword Flying) is complete ✅ — G11 (4-Player Pod Platformer Rig + Arena Fighter PvP) is up next!** The remaining decisions will be confirmed with you right before each milestone:
+**G11 (4-Player Pod Platformer Rig + Lion Target Arena) is complete ✅ — G12 (Arena Fighter: Platform Waves & Boss Fight) is up next!** The remaining decisions will be confirmed with you right before each milestone:
 
-1. **Pod Platformer & Basketball (G11–G13):** Partial-pod handling in Story Mode (strictly full pods vs. bot fill-in), PvP scoring (KOs / stocks / damage), co-op vs. MVP scoring in Waves/Boss, and 2-team vs. FFA hoops in Basketball. *(Fixed roles, auto-aim direction, and the slightly transparent Chinese lion dance vehicle overlay are locked in.)*
+1. **Arena Waves & Boss Fight (G12):** Enemy archetypes, boss attack phases, pod-to-pod collision feel, and pure co-op vs. MVP scoring.
+2. **Post-Celebration Basketball (G13):** 2-team vs. FFA hoop setup, match length/score target, and ball-steal/rebound rules.

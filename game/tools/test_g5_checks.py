@@ -425,8 +425,27 @@ class TestG5FlowAndPersistence(unittest.TestCase):
             "set_global_note_mode",
             "practice_control",
             "_on_cursor_outside_clicked",
+            "GAMES_PER_PAGE",
+            "compute_page_count",
+            "get_page_slice",
+            "page_prev",
+            "page_next",
         ):
             self.assertIn(sym, menu_src, f"Missing '{sym}' in menu.gd")
+
+        # Verify pure pagination math across 0..12 mini-games
+        m_per = re.search(r"const\s+GAMES_PER_PAGE\s*:\s*int\s*=\s*(\d+)", menu_src)
+        self.assertIsNotNone(m_per)
+        per_page = int(m_per.group(1))
+        self.assertGreaterEqual(per_page, 4)
+        for total_items in (0, 1, 4, 5, 8, 9, 12):
+            pages = 1 if total_items <= 0 else (total_items + per_page - 1) // per_page
+            covered = []
+            for p in range(pages):
+                start = p * per_page
+                end = min(total_items, start + per_page)
+                covered.extend(range(start, end))
+            self.assertEqual(covered, list(range(total_items)))
 
         cursor_src = (GAME_DIR / "core" / "ui" / "host_cursor.gd").read_text(encoding="utf-8")
         for sym in (

@@ -400,7 +400,7 @@ func _build_pod_totals_strip() -> Control:
 		ph.add_theme_constant_override("separation", 6)
 		pill.add_child(ph)
 
-		var tex: Texture2D = Players.get_hat_texture(hat_id)
+		var tex: Texture2D = Players.get_hat_icon_texture(hat_id)
 		if tex != null:
 			var icon: TextureRect = TextureRect.new()
 			icon.texture = tex

@@ -98,14 +98,32 @@ class TestG4JoinScreen(unittest.TestCase):
         self.colors = parse_ids_from_const_array(self.players_src, "COLOR_PALETTE")
         self.hats = parse_ids_from_const_array(self.players_src, "HAT_CATALOG")
 
-    def test_all_hat_svgs_exist_and_are_valid_256px_svg(self) -> None:
+    def test_all_hat_svgs_exist_and_have_valid_svg_viewbox(self) -> None:
+        valid_viewboxes = {"0 0 256 256", "0 0 512 512"}
         self.assertGreaterEqual(len(self.hats), 10)
         for hat_id in self.hats:
             svg_path = HATS_DIR / f"hat_{hat_id}.svg"
             self.assertTrue(svg_path.is_file(), f"Missing hat SVG: {svg_path}")
             root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
             self.assertTrue(root.tag.endswith("svg"), f"Invalid SVG root in {svg_path}")
-            self.assertEqual(root.attrib.get("viewBox"), "0 0 256 256", f"Unexpected viewBox in {svg_path}")
+            self.assertIn(
+                root.attrib.get("viewBox"),
+                valid_viewboxes,
+                f"Unexpected viewBox in {svg_path} (expected 0 0 256 256 or 0 0 512 512)",
+            )
+
+    def test_hat_512_alignment_and_cropping_helpers_present(self) -> None:
+        char_src = (REPO_ROOT / "game" / "core" / "character.gd").read_text(encoding="utf-8")
+        self.assertIn("static func hat_offset_for_texture", char_src)
+        self.assertIn("144.0 / 512.0", char_src)
+        for sym in (
+            "func get_hat_icon_texture",
+            "static func crop_hat_texture",
+            "static func get_hat_head_anchor",
+            "static func get_hat_head_draw_rect",
+            "static func fit_texture_rect",
+        ):
+            self.assertIn(sym, self.players_src, f"Players missing {sym}")
 
     def test_visible_pods_follows_hardware_plus_activity(self) -> None:
         # Dev keyboard mode (no bridge) -> all 8 pods (32 spots)

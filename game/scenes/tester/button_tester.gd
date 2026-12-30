@@ -100,6 +100,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_disconnect_signals()
 	for slot: int in range(ButtonHub.MAX_SLOTS):
 		Sfx.note_off(slot)
 
@@ -160,6 +161,32 @@ func _connect_signals() -> void:
 	Players.party_reset.connect(_refresh_all_tile_notes)
 
 
+func _disconnect_signals() -> void:
+	if ButtonHub != null:
+		if ButtonHub.slot_pressed.is_connected(_on_slot_pressed):
+			ButtonHub.slot_pressed.disconnect(_on_slot_pressed)
+		if ButtonHub.slot_released.is_connected(_on_slot_released):
+			ButtonHub.slot_released.disconnect(_on_slot_released)
+		if ButtonHub.pod_status_updated.is_connected(_refresh_pod_statuses):
+			ButtonHub.pod_status_updated.disconnect(_refresh_pod_statuses)
+		if ButtonHub.host_gamepad_changed.is_connected(_on_host_gamepad_changed):
+			ButtonHub.host_gamepad_changed.disconnect(_on_host_gamepad_changed)
+		if ButtonHub.host_gamepad_disconnected.is_connected(_on_host_gamepad_disconnected):
+			ButtonHub.host_gamepad_disconnected.disconnect(_on_host_gamepad_disconnected)
+	if Sfx != null:
+		if Sfx.note_mode_changed.is_connected(_on_audio_settings_changed):
+			Sfx.note_mode_changed.disconnect(_on_audio_settings_changed)
+		if Sfx.scale_changed.is_connected(_on_scale_changed):
+			Sfx.scale_changed.disconnect(_on_scale_changed)
+	if Players != null:
+		if Players.player_joined.is_connected(_on_roster_changed):
+			Players.player_joined.disconnect(_on_roster_changed)
+		if Players.player_left.is_connected(_on_roster_changed):
+			Players.player_left.disconnect(_on_roster_changed)
+		if Players.party_reset.is_connected(_refresh_all_tile_notes):
+			Players.party_reset.disconnect(_refresh_all_tile_notes)
+
+
 func _on_audio_settings_changed(_mode: int) -> void:
 	_refresh_all_tile_notes()
 	_refresh_header_status()
@@ -185,16 +212,22 @@ func _on_slot_released(slot: int) -> void:
 
 
 func _on_host_gamepad_changed(connected: bool, device_name: String) -> void:
+	if not is_inside_tree():
+		return
 	_refresh_gamepad_panel()
 	if connected:
-		_gamepad_warn_label.visible = false
+		if is_instance_valid(_gamepad_warn_label):
+			_gamepad_warn_label.visible = false
 		_set_host_log("Gamepad connected: %s" % device_name)
 
 
 func _on_host_gamepad_disconnected(device_name: String) -> void:
+	if not is_inside_tree():
+		return
 	_refresh_gamepad_panel()
-	_gamepad_warn_label.text = "Host controller disconnected (%s) — keyboard host still active." % device_name
-	_gamepad_warn_label.visible = true
+	if is_instance_valid(_gamepad_warn_label):
+		_gamepad_warn_label.text = "Host controller disconnected (%s) — keyboard host still active." % device_name
+		_gamepad_warn_label.visible = true
 	_set_host_log("Gamepad disconnected: %s" % device_name)
 
 
@@ -677,7 +710,7 @@ func _refresh_header_status() -> void:
 
 
 func _refresh_gamepad_panel() -> void:
-	if _gamepad_status_label == null:
+	if not is_instance_valid(_gamepad_status_label):
 		return
 	var pads: Array[Dictionary] = ButtonHub.get_host_gamepads()
 	if pads.is_empty():

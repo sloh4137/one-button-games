@@ -12,6 +12,7 @@ const UDP_HOST: String = "127.0.0.1"
 const UDP_PORT: int = 4242
 const POD_TIMEOUT_S: float = 0.25
 const BRIDGE_TIMEOUT_S: float = 1.5
+const JOY_HOTPLUG_SETTLE_S: float = 0.05
 
 const SOURCE_KEYBOARD: StringName = &"keyboard"
 const SOURCE_UDP: StringName = &"udp"
@@ -89,6 +90,13 @@ var gamepad_layout_mode: String = "auto"
 ## Connected gamepad device_id -> { "name": String, "guid": String, "layout": String }
 var _connected_gamepads: Dictionary = {}
 
+## Pending joypad hot-plug events coalesced by device_id -> { "connected": bool, "ready_sec": float }.
+## Processed on the main thread in _process() after a brief settle window so OS/SDL
+## hot-plug state has finished initializing and never runs re-entrantly inside Input.
+var _pending_joy_events: Dictionary = {}
+var _host_actions_initialized: bool = false
+var _applied_nintendo_layout: bool = false
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -99,6 +107,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
+	_pending_joy_events.clear()
 	if udp_bound:
 		_udp.close()
 		udp_bound = false
@@ -111,6 +122,7 @@ func _notification(what: int) -> void:
 
 func _process(_delta: float) -> void:
 	var now_sec: float = _now_sec()
+	_process_pending_joy_events(now_sec)
 	_poll_udp(now_sec)
 	_check_pod_timeouts(now_sec)
 
@@ -328,7 +340,7 @@ func set_gamepad_layout_mode(mode: String) -> void:
 	if mode != "auto" and mode != "nintendo" and mode != "standard":
 		mode = "auto"
 	gamepad_layout_mode = mode
-	_ensure_host_actions()
+	_sync_host_face_actions()
 
 
 func get_gamepad_layout_label() -> String:
@@ -477,16 +489,20 @@ func _set_source_held(slot: int, source: StringName, pressed: bool, now_sec: flo
 
 func _init_gamepads() -> void:
 	_connected_gamepads.clear()
+	_pending_joy_events.clear()
 	for device_id: int in Input.get_connected_joypads():
 		_register_gamepad(device_id)
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
-		Input.joy_connection_changed.connect(_on_joy_connection_changed)
+		Input.joy_connection_changed.connect(_on_joy_connection_changed, CONNECT_DEFERRED)
 
 
 func _register_gamepad(device_id: int) -> Dictionary:
-	var joy_name: String = Input.get_joy_name(device_id)
-	var joy_guid: String = Input.get_joy_guid(device_id)
-	var joy_info: Dictionary = Input.get_joy_info(device_id)
+	var joy_name: String = String(Input.get_joy_name(device_id))
+	if joy_name.strip_edges().is_empty():
+		joy_name = "Gamepad %d" % device_id
+	var joy_guid: String = String(Input.get_joy_guid(device_id))
+	var joy_info_var: Variant = Input.get_joy_info(device_id)
+	var joy_info: Dictionary = joy_info_var as Dictionary if joy_info_var is Dictionary else {}
 	var detected: String = detect_gamepad_layout(joy_name, joy_guid, joy_info)
 	var entry: Dictionary = {
 		"name": joy_name,
@@ -498,17 +514,49 @@ func _register_gamepad(device_id: int) -> Dictionary:
 
 
 func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
-	if connected:
-		var entry: Dictionary = _register_gamepad(device_id)
-		_ensure_host_actions()
-		host_gamepad_changed.emit(true, String(entry["name"]))
-	else:
-		var old_entry: Variant = _connected_gamepads.get(device_id, null)
-		var joy_name: String = String((old_entry as Dictionary).get("name", "Gamepad %d" % device_id)) if old_entry is Dictionary else ("Gamepad %d" % device_id)
-		_connected_gamepads.erase(device_id)
-		_ensure_host_actions()
-		host_gamepad_changed.emit(false, joy_name)
-		host_gamepad_disconnected.emit(joy_name)
+	if not is_inside_tree():
+		return
+	# Defer and coalesce hot-plug events onto the main loop so we never query
+	# Input.get_joy_*, mutate InputMap, or emit UI signals inside the raw
+	# OS/SDL joypad hot-plug callback.
+	_pending_joy_events[device_id] = {
+		"connected": connected,
+		"ready_sec": _now_sec() + JOY_HOTPLUG_SETTLE_S,
+	}
+
+
+func _process_pending_joy_events(now_sec: float) -> void:
+	if _pending_joy_events.is_empty() or not is_inside_tree():
+		return
+	var ready_ids: Array[int] = []
+	for id_var: Variant in _pending_joy_events.keys():
+		var device_id: int = int(id_var)
+		var ev: Dictionary = _pending_joy_events[device_id] as Dictionary
+		if now_sec >= float(ev.get("ready_sec", 0.0)):
+			ready_ids.append(device_id)
+	if ready_ids.is_empty():
+		return
+	ready_ids.sort()
+	var connected_now: Array[int] = Input.get_connected_joypads()
+	for device_id: int in ready_ids:
+		var ev: Dictionary = _pending_joy_events[device_id] as Dictionary
+		_pending_joy_events.erase(device_id)
+		var connected: bool = bool(ev.get("connected", false))
+		if connected:
+			if not connected_now.has(device_id):
+				continue
+			var entry: Dictionary = _register_gamepad(device_id)
+			_sync_host_face_actions()
+			host_gamepad_changed.emit(true, String(entry["name"]))
+		else:
+			if not _connected_gamepads.has(device_id):
+				continue
+			var old_entry: Variant = _connected_gamepads.get(device_id, null)
+			var joy_name: String = String((old_entry as Dictionary).get("name", "Gamepad %d" % device_id)) if old_entry is Dictionary else ("Gamepad %d" % device_id)
+			_connected_gamepads.erase(device_id)
+			_sync_host_face_actions()
+			host_gamepad_changed.emit(false, joy_name)
+			host_gamepad_disconnected.emit(joy_name)
 
 
 ## Ensures host_* and locked-down ui_* actions contain ONLY host inputs
@@ -566,6 +614,34 @@ func _ensure_host_actions() -> void:
 	_copy_action_events(&"host_back", &"ui_cancel", 0.2)
 	if InputMap.has_action(&"ui_select"):
 		InputMap.action_erase_events(&"ui_select")
+
+	_host_actions_initialized = true
+	_applied_nintendo_layout = nintendo
+
+
+## Updates only the face-button confirm/back bindings when the active layout
+## actually changes, avoiding mid-game InputMap erasure of directional actions.
+func _sync_host_face_actions() -> void:
+	if not _host_actions_initialized:
+		_ensure_host_actions()
+		return
+	var nintendo: bool = uses_nintendo_face_layout()
+	if nintendo == _applied_nintendo_layout:
+		return
+	_applied_nintendo_layout = nintendo
+	var confirm_joy: JoyButton = JOY_BUTTON_B if nintendo else JOY_BUTTON_A
+	var back_joy: JoyButton = JOY_BUTTON_A if nintendo else JOY_BUTTON_B
+	_set_action_events(&"host_confirm", 0.2, [
+		_make_key_event(KEY_ENTER),
+		_make_key_event(KEY_KP_ENTER),
+		_make_joy_button_event(confirm_joy),
+	])
+	_set_action_events(&"host_back", 0.2, [
+		_make_key_event(KEY_BACKSPACE),
+		_make_joy_button_event(back_joy),
+	])
+	_copy_action_events(&"host_confirm", &"ui_accept", 0.2)
+	_copy_action_events(&"host_back", &"ui_cancel", 0.2)
 
 
 func _set_action_events(action_name: StringName, deadzone: float, events: Array[InputEvent]) -> void:
