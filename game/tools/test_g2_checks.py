@@ -224,6 +224,51 @@ class TestInputMapAndButtonHub(unittest.TestCase):
         self.assertTrue(status_msg["receiver_ok"])
         self.assertEqual(set(status_msg["pods"].keys()), {str(i) for i in range(1, 9)})
 
+    def test_midgame_host_gamepad_hotplug_safety(self) -> None:
+        hub_src = BUTTON_HUB_GD.read_text(encoding="utf-8")
+        # Must defer joy_connection_changed and disconnect cleanly on exit.
+        self.assertIn(
+            "Input.joy_connection_changed.connect(_on_joy_connection_changed, CONNECT_DEFERRED)",
+            hub_src,
+        )
+        self.assertIn(
+            "Input.joy_connection_changed.disconnect(_on_joy_connection_changed)",
+            hub_src,
+        )
+        # Must coalesce hot-plug events onto _process(), verify device is still connected,
+        # and only update face actions when layout actually changes.
+        self.assertIn("func _process_pending_joy_events(", hub_src)
+        self.assertIn("connected_now: Array[int] = Input.get_connected_joypads()", hub_src)
+        self.assertIn("if not connected_now.has(device_id):", hub_src)
+        self.assertIn("func _sync_host_face_actions(", hub_src)
+        self.assertIn("if nintendo == _applied_nintendo_layout:", hub_src)
+
+        # Every scene listening to ButtonHub.host_gamepad_* must disconnect in _exit_tree
+        # and guard UI mutations with is_inside_tree() + is_instance_valid().
+        scene_paths = [
+            REPO_ROOT / "game" / "scenes" / "join" / "join_screen.gd",
+            REPO_ROOT / "game" / "scenes" / "tester" / "button_tester.gd",
+            REPO_ROOT / "game" / "scenes" / "menu" / "menu.gd",
+            REPO_ROOT / "game" / "core" / "minigame_shell.gd",
+        ]
+        for path in scene_paths:
+            src = path.read_text(encoding="utf-8")
+            self.assertIn(
+                "host_gamepad_changed.disconnect(",
+                src,
+                f"{path.name} must disconnect host_gamepad_changed in _exit_tree()",
+            )
+            self.assertIn(
+                "host_gamepad_disconnected.disconnect(",
+                src,
+                f"{path.name} must disconnect host_gamepad_disconnected in _exit_tree()",
+            )
+            self.assertIn(
+                "is_instance_valid(",
+                src,
+                f"{path.name} must guard UI references with is_instance_valid()",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

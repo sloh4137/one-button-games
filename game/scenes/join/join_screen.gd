@@ -148,6 +148,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_disconnect_signals()
 	for slot: int in range(ButtonHub.MAX_SLOTS):
 		Sfx.note_off(slot)
 	for pw_var: Variant in _pod_cards.values():
@@ -313,6 +314,38 @@ func _connect_signals() -> void:
 	_cursor.back_pressed.connect(_on_cursor_back_pressed)
 
 
+func _disconnect_signals() -> void:
+	if Players != null:
+		if Players.player_joined.is_connected(_on_player_joined):
+			Players.player_joined.disconnect(_on_player_joined)
+		if Players.player_left.is_connected(_on_player_left):
+			Players.player_left.disconnect(_on_player_left)
+		if Players.player_pressed.is_connected(_on_player_pressed):
+			Players.player_pressed.disconnect(_on_player_pressed)
+		if Players.player_released.is_connected(_on_player_released):
+			Players.player_released.disconnect(_on_player_released)
+		if Players.player_identity_changed.is_connected(_on_player_identity_changed):
+			Players.player_identity_changed.disconnect(_on_player_identity_changed)
+		if Players.pod_hat_changed.is_connected(_on_pod_hat_changed):
+			Players.pod_hat_changed.disconnect(_on_pod_hat_changed)
+		if Players.full_pod_changed.is_connected(_on_full_pod_changed):
+			Players.full_pod_changed.disconnect(_on_full_pod_changed)
+		if Players.party_reset.is_connected(_on_party_reset):
+			Players.party_reset.disconnect(_on_party_reset)
+	if ButtonHub != null:
+		if ButtonHub.pod_status_updated.is_connected(_on_pod_status_updated):
+			ButtonHub.pod_status_updated.disconnect(_on_pod_status_updated)
+		if ButtonHub.host_gamepad_changed.is_connected(_on_host_gamepad_changed):
+			ButtonHub.host_gamepad_changed.disconnect(_on_host_gamepad_changed)
+		if ButtonHub.host_gamepad_disconnected.is_connected(_on_host_gamepad_disconnected):
+			ButtonHub.host_gamepad_disconnected.disconnect(_on_host_gamepad_disconnected)
+	if Sfx != null:
+		if Sfx.scale_changed.is_connected(_on_audio_changed):
+			Sfx.scale_changed.disconnect(_on_audio_changed)
+		if Sfx.note_mode_changed.is_connected(_on_note_mode_changed):
+			Sfx.note_mode_changed.disconnect(_on_note_mode_changed)
+
+
 func _snap_initial_cursor() -> void:
 	_register_cursor_targets()
 	var preferred: String = "swatch_%s" % String(Players.COLOR_PALETTE[0]["id"])
@@ -399,13 +432,17 @@ func _on_pod_status_updated() -> void:
 
 
 func _on_host_gamepad_changed(connected: bool, device_name: String) -> void:
-	if connected and _gamepad_warn_label != null:
+	if not is_inside_tree():
+		return
+	if connected and is_instance_valid(_gamepad_warn_label):
 		_gamepad_warn_label.visible = false
 		_set_status("Host gamepad connected: %s" % device_name)
 
 
 func _on_host_gamepad_disconnected(device_name: String) -> void:
-	if _gamepad_warn_label != null:
+	if not is_inside_tree():
+		return
+	if is_instance_valid(_gamepad_warn_label):
 		_gamepad_warn_label.text = "Host controller disconnected (%s) — keyboard arrows / Enter / Backspace still active." % device_name
 		_gamepad_warn_label.visible = true
 

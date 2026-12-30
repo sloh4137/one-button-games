@@ -42,6 +42,8 @@ func _ready() -> void:
 
 
 func open(notice_text: String = "", is_warning: bool = false) -> void:
+	if not is_inside_tree():
+		return
 	if is_open:
 		if notice_text != "":
 			set_notice(notice_text, is_warning)
@@ -50,7 +52,7 @@ func open(notice_text: String = "", is_warning: bool = false) -> void:
 	visible = true
 	get_tree().paused = true
 	set_notice(notice_text, is_warning)
-	if _cursor != null:
+	if is_instance_valid(_cursor):
 		_cursor.active = true
 		_register_targets()
 		_cursor.focus_target.call_deferred("resume", true)
@@ -70,7 +72,7 @@ func close(emit_resume: bool = true) -> void:
 
 
 func set_notice(text: String, is_warning: bool = false) -> void:
-	if _notice_panel == null or _notice_label == null or _notice_style == null:
+	if not is_instance_valid(_notice_panel) or not is_instance_valid(_notice_label) or _notice_style == null:
 		return
 	if text == "":
 		_notice_panel.visible = false

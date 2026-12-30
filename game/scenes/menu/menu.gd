@@ -99,6 +99,13 @@ func _exit_tree() -> void:
 			ButtonHub.host_gamepad_disconnected.disconnect(_on_gamepad_disconnected)
 		if ButtonHub.host_gamepad_changed.is_connected(_on_gamepad_changed):
 			ButtonHub.host_gamepad_changed.disconnect(_on_gamepad_changed)
+	if Players != null and Players.bots_changed.is_connected(_on_roster_changed):
+		Players.bots_changed.disconnect(_on_roster_changed)
+	if Sfx != null:
+		if Sfx.note_mode_changed.is_connected(_on_audio_changed):
+			Sfx.note_mode_changed.disconnect(_on_audio_changed)
+		if Sfx.scale_changed.is_connected(_on_scale_changed):
+			Sfx.scale_changed.disconnect(_on_scale_changed)
 
 
 func _connect_signals() -> void:
@@ -1008,13 +1015,17 @@ func _handle_confirm_action(id: String) -> void:
 
 
 func _on_gamepad_disconnected(device_name: String) -> void:
-	if _gamepad_banner != null:
+	if not is_inside_tree():
+		return
+	if is_instance_valid(_gamepad_banner):
 		_gamepad_banner.text = "Host controller disconnected (%s) — keyboard arrows / Enter / Backspace remain active." % device_name
 		_gamepad_banner.visible = true
 
 
 func _on_gamepad_changed(connected: bool, _device_name: String) -> void:
-	if connected and _gamepad_banner != null:
+	if not is_inside_tree():
+		return
+	if connected and is_instance_valid(_gamepad_banner):
 		_gamepad_banner.visible = false
 
 

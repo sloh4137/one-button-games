@@ -1615,13 +1615,16 @@ func _build_result_row(pid: int, place_str: String, pts: int, detail: String, is
 # ---------------------------------------------------------------------------
 
 func _on_gamepad_disconnected(device_name: String) -> void:
-	if _phase == Phase.RESULTS:
+	if not is_inside_tree() or _phase == Phase.RESULTS:
 		return
-	_pause_menu.open("Host controller disconnected (%s) — reconnect gamepad or use keyboard arrows / Enter / Backspace." % device_name, true)
+	if is_instance_valid(_pause_menu):
+		_pause_menu.open("Host controller disconnected (%s) — reconnect gamepad or use keyboard arrows / Enter / Backspace." % device_name, true)
 
 
 func _on_gamepad_changed(connected: bool, device_name: String) -> void:
-	if connected and _pause_menu != null and _pause_menu.is_open:
+	if not is_inside_tree():
+		return
+	if connected and is_instance_valid(_pause_menu) and _pause_menu.is_open:
 		_pause_menu.set_notice("Host controller reconnected (%s)!" % device_name, false)
 
 
