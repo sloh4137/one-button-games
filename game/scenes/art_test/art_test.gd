@@ -10,7 +10,7 @@ const DEFAULT_HAT: Texture2D = preload("res://art/hats/hat_grapes.svg")
 
 const TEST_COLORS: Array[Color] = [
 	Color("#ca3c25"),  # Burnt Tangerine
-	Color("#e6aa68"),  # Light Caramel
+	Color("#ec8b3a"),  # Apricot Orange
 	Color("#7fb069"),  # Sage Green
 	Color("#4d7298"),  # Rich Cerulean
 ]

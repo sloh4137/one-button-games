@@ -80,6 +80,7 @@ var _arrows_demo: BlockingArrowsDemo = null
 var _flappy_demo: FlappySwordDemo = null
 var _pod_target_demo: PodTargetArenaDemo = null
 var _arena_waves_demo: ArenaWavesDemo = null
+var _arena_boss_demo: ArenaBossDemo = null
 var _basketball_demo: BasketballDemo = null
 var _demo_badge: Label = null
 var _demo_timer: float = 0.0
@@ -392,6 +393,8 @@ func _enter_title_phase() -> void:
 		_demo_badge.text = "1:◀  2:▶  3:▲  4:⚔  Work together!"
 	elif _uses_arena_waves_demo():
 		_demo_badge.text = "Defend the instructor · Slay monster waves!"
+	elif _uses_arena_boss_demo():
+		_demo_badge.text = "Dodge 3x3 Qi waves · Shatter Qi Nodes!"
 	elif _uses_basketball_demo():
 		_demo_badge.text = "Pods collide — JUMP over rivals & shoot!"
 	else:
@@ -468,6 +471,16 @@ func _enter_title_phase() -> void:
 		demo_mount.add_child(_arena_waves_demo)
 		_arena_waves_demo.setup_player(sample_p)
 		_arena_waves_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
+			if _demo_badge != null and is_instance_valid(_demo_badge):
+				_demo_badge.text = txt
+				_demo_badge.add_theme_color_override("font_color", col)
+		)
+	elif _uses_arena_boss_demo():
+		_arena_boss_demo = ArenaBossDemo.new()
+		_arena_boss_demo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		demo_mount.add_child(_arena_boss_demo)
+		_arena_boss_demo.setup_player(sample_p)
+		_arena_boss_demo.prompt_changed.connect(func(txt: String, col: Color) -> void:
 			if _demo_badge != null and is_instance_valid(_demo_badge):
 				_demo_badge.text = txt
 				_demo_badge.add_theme_color_override("font_color", col)
@@ -1686,6 +1699,10 @@ func _uses_arena_waves_demo() -> bool:
 	return _info != null and _info.id == "pod_arena_waves"
 
 
+func _uses_arena_boss_demo() -> bool:
+	return _info != null and _info.id == "pod_arena_boss"
+
+
 func _uses_basketball_demo() -> bool:
 	return _info != null and _info.id.begins_with("pod_basketball_")
 
@@ -1703,6 +1720,7 @@ func _clear_ui() -> void:
 	_flappy_demo = null
 	_pod_target_demo = null
 	_arena_waves_demo = null
+	_arena_boss_demo = null
 	_basketball_demo = null
 	_demo_badge = null
 	_countdown_backdrop = null

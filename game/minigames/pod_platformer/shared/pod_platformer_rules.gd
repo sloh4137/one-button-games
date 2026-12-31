@@ -292,9 +292,9 @@ static func step_pod_physics(
 	stunned: bool,
 	platforms: Array[Rect2],
 	delta: float,
+	min_bounds_x: float = ARENA_LEFT_X,
+	max_bounds_x: float = ARENA_RIGHT_X,
 	ground_y_override: float = GROUND_Y,
-	left_x_override: float = ARENA_LEFT_X,
-	right_x_override: float = ARENA_RIGHT_X,
 	top_y_override: float = ARENA_TOP_Y,
 	move_speed_mult: float = 1.0,
 ) -> Dictionary:
@@ -342,8 +342,8 @@ static func step_pod_physics(
 	next_pos += next_vel * dt
 
 	# Horizontal arena bounds
-	var min_x: float = left_x_override + POD_HALF_W
-	var max_x: float = right_x_override - POD_HALF_W
+	var min_x: float = min_bounds_x + POD_HALF_W
+	var max_x: float = max_bounds_x - POD_HALF_W
 	if next_pos.x < min_x:
 		next_pos.x = min_x
 		if next_vel.x < 0.0:
