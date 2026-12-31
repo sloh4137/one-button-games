@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://minigames/pod_platformer/basketball/basketball.gd" id="1_bball"]
+
+[node name="Basketball" type="Node"]
+script = ExtResource("1_bball")

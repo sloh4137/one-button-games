@@ -61,3 +61,17 @@ Replace any `placeholder` PNG below with your Affinity by Canva export under the
 | Instructor heart (empty / lost) | `game/art/objects/waves_heart_empty.png` | 128×128 | placeholder | Empty cracked heart after a monster hits the instructor |
 | Stage 7 Title Card | `game/art/ui/pod_arena_waves_title_card.png` | 800×600 | placeholder | Shown on the mini-game intro screen |
 | Stage 7 Menu Icon | `game/art/ui/pod_arena_waves_icon.png` | 400×300 | placeholder | Shown on the Free Play menu card |
+
+## Stage 9 — Post-Celebration Basketball Tournament (G13 — 1v1 & 2v2)
+
+| Asset | Path | Canvas Size | Status | Notes |
+|---|---|---|---|---|
+| Basketball court background | `game/art/background/bball_court_bg.png` | 1920×1080 *(3840×2160 final)* | placeholder | Flat festive wuxia courtyard basketball court with hardwood floor, center line & 3-point markers |
+| Basketball | `game/art/objects/bball_ball.png` | 128×128 | placeholder | Orange basketball with bold seams; rotates in flight and bounces on rims/floor |
+| Left hoop & backboard | `game/art/objects/bball_hoop_left.png` | 256×384 | placeholder | Left-side backboard, stanchion, orange rim & net (defended by Left team) |
+| Right hoop & backboard | `game/art/objects/bball_hoop_right.png` | 256×384 | placeholder | Right-side backboard, stanchion, orange rim & net (defended by Right team) |
+| Steal / swat flash arc | `game/art/objects/bball_swipe_fx.png` | 192×192 | placeholder | Quick swipe FX drawn when a defending pod taps Shoot to steal the ball |
+| Basketball 1v1 Title Card | `game/art/ui/pod_basketball_1v1_title_card.png` | 800×600 | placeholder | Shown on the Basketball 1v1 intro screen |
+| Basketball 1v1 Menu Icon | `game/art/ui/pod_basketball_1v1_icon.png` | 400×300 | placeholder | Shown on the Free Play menu card for 1v1 |
+| Basketball 2v2 Title Card | `game/art/ui/pod_basketball_2v2_title_card.png` | 800×600 | placeholder | Shown on the Basketball 2v2 intro screen |
+| Basketball 2v2 Menu Icon | `game/art/ui/pod_basketball_2v2_icon.png` | 400×300 | placeholder | Shown on the Free Play menu card for 2v2 |

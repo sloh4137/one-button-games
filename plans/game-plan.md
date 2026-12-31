@@ -706,11 +706,10 @@ Each milestone is one small, testable vertical slice. **All gameplay milestones 
 - **Stage 8 — Boss Fight — Upcoming:**
   - Confirm Artistic Director calls on boss attack phases, pod-to-pod collision feel, and co-op vs. MVP scoring, then build `arena_boss/` on top of the shared pod rig.
 
-### G13: Post-Celebration Basketball (Story #9)
-- Confirm Artistic Director calls on team vs. FFA hoop setup, match length/score target, and ball-steal/rebound rules.
-- Build **Basketball** on the G11 pod rig: swap floating swords for a basketball with a live **parabolic trajectory arc preview** (auto-oriented toward the target hoop) while charging, hoop physics, and score tracking.
-- Generate unmistakable placeholder PNGs in `game/art/` (ball, hoop, court, UI) and update `minigames/pod_platformer/ART.md`.
-- **Done when:** pods dribble/jump/aim with a clear trajectory arc, sink shots, and complete a full celebratory match to the scoreboard.
+### G13: Post-Celebration Basketball (Story #9) — ✅ Complete
+- Confirmed Artistic Director design: **solid pod-to-pod collision physics** (`PodPlatformerRules.resolve_pod_collisions()` — pods cannot walk past each other and must jump over opponents, with smooth head-bounce vaulting); **two modes** (**1v1** for 2–8 full pods and **2v2** for 4–8 full pods); **Full Round Robin** with all matches happening simultaneously in crisp 16:9 split-screen (1–4 courts) + in-place Ready Check confirmation before every round, followed by a **Seeded Knockout Tournament** (Quarterfinals → Semifinals → full-screen Championship Final); **2-minute (120s) matches** with automatic **sudden-death overtime** on ties; **flat court with 2 side hoops** and centered tip-offs with varied vertical toss height; **true power-charge shooting** (short launch arrow + power meter, no full arc, slow feet as soon as you start to shoot, quick-tap Pump Fake); defending **Steal Lunge with 1s whiff recovery** (only from in front or directly on top — never from behind) and **jump body-blocks**; and a **point-to-point grounded 2D 3PT Hot Zone** (stays put during each point, relocates after each basket, extends up through jump height, awards +3 including off rim/backboard rebounds when ≥ 60% of the shooter's 2D body area overlaps it).
+- Extended `PodPlatformerRules` & `PodRig` (`RigMode.BASKETBALL` + `resolve_pod_collisions()`), built `minigames/pod_platformer/basketball/` (`BasketballRules`, `BasketballCourt`, `BasketballBot`, `Basketball`, `BasketballDemo`, `basketball.tscn`, `info_1v1.tres`, `info_2v2.tres`), wired both modes into `MinigameRegistry` and `MinigameShell`, generated 9 placeholder PNGs via `generate_basketball_placeholders.py`, documented them in `minigames/pod_platformer/ART.md`, and added `test_g13_basketball_checks.py` + `test_basketball_g13.gd`.
+- **Done when:** pods collide solidly and jump over rivals, aim with a live parabolic arc, steal/block shots, and play through simultaneous Round Robin into Knockout Finals in both 1v1 and 2v2 to the scoreboard.
 
 ### G14: Host as a player + Story Mode playlist
 - Wire the host virtual slot (`HOST_SLOT = 32`, button = `host_confirm`) into eligible individual games and the scoreboard.
@@ -782,7 +781,6 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
 ---
 
 ## 11. Open Artistic Director Decisions (resolved just-in-time before each milestone)
-**G11 (4-Player Pod Platformer Rig + Lion Target Arena) is complete ✅ — G12 (Arena Fighter: Platform Waves & Boss Fight) is up next!** The remaining decisions will be confirmed with you right before each milestone:
+**G11 (Lion Target Arena), G12a (Pill-Refining Defense Waves), and G13 (Post-Celebration Basketball 1v1 & 2v2 Tournament) are complete ✅!** The remaining decision to confirm right before its milestone:
 
-1. **Arena Waves & Boss Fight (G12):** Enemy archetypes, boss attack phases, pod-to-pod collision feel, and pure co-op vs. MVP scoring.
-2. **Post-Celebration Basketball (G13):** 2-team vs. FFA hoop setup, match length/score target, and ball-steal/rebound rules.
+1. **Arena Boss Fight (G12b):** Boss attack phases, shared pod-to-pod collision tuning, and pure co-op vs. MVP scoring.

@@ -18,6 +18,10 @@ const POD_WIDTH: float = 176.0
 const POD_HALF_W: float = POD_WIDTH * 0.5
 const POD_HEIGHT: float = 96.0
 const POD_STUNNED_GROUND_HEIGHT: float = 72.0
+const POD_COLLISION_WIDTH: float = 152.0
+const POD_COLLISION_HEIGHT: float = 92.0
+const POD_HEAD_BOUNCE_VEL_Y: float = -460.0
+const POD_HEAD_BOUNCE_PUSH_X: float = 190.0
 const HEAD_OFFSET_X: float = 64.0
 const HEAD_OFFSET_Y: float = -58.0
 const SEAT_X_OFFSETS: Array[float] = [-56.0, -18.0, 20.0, 58.0]
@@ -288,6 +292,11 @@ static func step_pod_physics(
 	stunned: bool,
 	platforms: Array[Rect2],
 	delta: float,
+	ground_y_override: float = GROUND_Y,
+	left_x_override: float = ARENA_LEFT_X,
+	right_x_override: float = ARENA_RIGHT_X,
+	top_y_override: float = ARENA_TOP_Y,
+	move_speed_mult: float = 1.0,
 ) -> Dictionary:
 	var dt: float = clampf(delta, 0.0, 0.05)
 	var next_pos: Vector2 = pos
@@ -309,7 +318,7 @@ static func step_pod_physics(
 			move_dir -= 1.0
 		if right_held:
 			move_dir += 1.0
-	var target_vx: float = move_dir * MOVE_SPEED
+	var target_vx: float = move_dir * MOVE_SPEED * maxf(0.0, move_speed_mult)
 	var accel: float = GROUND_ACCEL if on_ground else AIR_ACCEL
 	if stunned and on_ground:
 		accel = GROUND_ACCEL * 1.15
@@ -333,8 +342,8 @@ static func step_pod_physics(
 	next_pos += next_vel * dt
 
 	# Horizontal arena bounds
-	var min_x: float = ARENA_LEFT_X + POD_HALF_W
-	var max_x: float = ARENA_RIGHT_X - POD_HALF_W
+	var min_x: float = left_x_override + POD_HALF_W
+	var max_x: float = right_x_override - POD_HALF_W
 	if next_pos.x < min_x:
 		next_pos.x = min_x
 		if next_vel.x < 0.0:
@@ -345,7 +354,7 @@ static func step_pod_physics(
 			next_vel.x = 0.0
 
 	# Ceiling clamp
-	var min_feet_y: float = ARENA_TOP_Y + POD_HEIGHT
+	var min_feet_y: float = top_y_override + POD_HEIGHT
 	if next_pos.y < min_feet_y:
 		next_pos.y = min_feet_y
 		if next_vel.y < 0.0:
@@ -361,8 +370,8 @@ static func step_pod_physics(
 				if prev_y <= plat.position.y + 8.0 and next_pos.y >= plat.position.y:
 					if plat.position.y < best_land_y:
 						best_land_y = plat.position.y
-		if next_pos.y >= GROUND_Y and GROUND_Y < best_land_y:
-			best_land_y = GROUND_Y
+		if next_pos.y >= ground_y_override and ground_y_override < best_land_y:
+			best_land_y = ground_y_override
 
 		if best_land_y < INF:
 			if not on_ground and next_vel.y > 140.0:
@@ -381,6 +390,133 @@ static func step_pod_physics(
 		"jumped": jumped,
 		"landed": landed,
 	}
+
+
+## Solid pod-to-pod collision solver (used by Basketball and future collision arenas).
+## Prevents pods from walking past each other horizontally — they collide solidly
+## and must jump over each other. Landing on top of another pod triggers a crisp
+## head-bounce vault so pods never snag awkwardly on each other's heads.
+##
+## Each entry in `states` must contain:
+##   { "pos": Vector2, "prev_pos": Vector2, "vel": Vector2, "on_ground": bool }
+## Returns a new Array of updated state Dictionaries with added flags
+## `"collided"` (bool) and `"bounced_head"` (bool).
+static func resolve_pod_collisions(
+	states: Array[Dictionary],
+	min_x: float = ARENA_LEFT_X + POD_HALF_W,
+	max_x: float = ARENA_RIGHT_X - POD_HALF_W,
+	top_y: float = ARENA_TOP_Y + POD_HEIGHT,
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for s: Dictionary in states:
+		out.append({
+			"pos": s["pos"] as Vector2,
+			"prev_pos": s.get("prev_pos", s["pos"]) as Vector2,
+			"vel": s["vel"] as Vector2,
+			"on_ground": bool(s.get("on_ground", false)),
+			"collided": false,
+			"bounced_head": false,
+		})
+
+	var n: int = out.size()
+	if n < 2:
+		return out
+
+	var min_sep_x: float = POD_COLLISION_WIDTH
+	var col_h: float = POD_COLLISION_HEIGHT
+
+	# Run 3 separation passes so 3-4 pods bunched up in 2v2 never overlap or clip walls.
+	for _pass: int in range(3):
+		for i: int in range(n):
+			for j: int in range(i + 1, n):
+				var a: Dictionary = out[i]
+				var b: Dictionary = out[j]
+				var pa: Vector2 = a["pos"] as Vector2
+				var pb: Vector2 = b["pos"] as Vector2
+				var va: Vector2 = a["vel"] as Vector2
+				var vb: Vector2 = b["vel"] as Vector2
+				var prev_a: Vector2 = a["prev_pos"] as Vector2
+				var prev_b: Vector2 = b["prev_pos"] as Vector2
+
+				var dx: float = pb.x - pa.x
+				var abs_dx: float = absf(dx)
+				if abs_dx >= min_sep_x:
+					continue
+
+				# Vertical overlap check: pod spans [feet.y - col_h, feet.y].
+				# If one pod's feet are above the other's head, it is jumping cleanly over!
+				if pa.y <= pb.y - col_h + 4.0 or pb.y <= pa.y - col_h + 4.0:
+					continue
+
+				# Check for head-landing vault (A landing on B's head, or B on A's head).
+				var a_was_above_b: bool = prev_a.y <= (prev_b.y - col_h + 24.0) and va.y >= -40.0
+				var b_was_above_a: bool = prev_b.y <= (prev_a.y - col_h + 24.0) and vb.y >= -40.0
+
+				if a_was_above_b and not b_was_above_a:
+					pa.y = maxf(top_y, pb.y - col_h)
+					va.y = minf(va.y, POD_HEAD_BOUNCE_VEL_Y)
+					var hop_dir: float = signf(va.x) if absf(va.x) > 25.0 else (-1.0 if dx >= 0.0 else 1.0)
+					va.x = hop_dir * maxf(absf(va.x), POD_HEAD_BOUNCE_PUSH_X)
+					a["pos"] = pa
+					a["vel"] = va
+					a["on_ground"] = false
+					a["collided"] = true
+					a["bounced_head"] = true
+					b["collided"] = true
+					continue
+
+				if b_was_above_a and not a_was_above_b:
+					pb.y = maxf(top_y, pa.y - col_h)
+					vb.y = minf(vb.y, POD_HEAD_BOUNCE_VEL_Y)
+					var hop_dir_b: float = signf(vb.x) if absf(vb.x) > 25.0 else (1.0 if dx >= 0.0 else -1.0)
+					vb.x = hop_dir_b * maxf(absf(vb.x), POD_HEAD_BOUNCE_PUSH_X)
+					b["pos"] = pb
+					b["vel"] = vb
+					b["on_ground"] = false
+					b["collided"] = true
+					b["bounced_head"] = true
+					a["collided"] = true
+					continue
+
+				# Solid horizontal collision: separate cleanly and halt inward horizontal velocity.
+				var dir: float = 1.0 if dx > 0.001 else (-1.0 if dx < -0.001 else (1.0 if i < j else -1.0))
+				var overlap: float = min_sep_x - abs_dx
+				var half_push: float = overlap * 0.5
+				pa.x -= dir * half_push
+				pb.x += dir * half_push
+
+				# Keep both pods strictly inside walls; transfer wall-blocked push to the other pod.
+				if pa.x < min_x:
+					var extra_l: float = min_x - pa.x
+					pa.x = min_x
+					pb.x = minf(max_x, pb.x + extra_l)
+				elif pa.x > max_x:
+					var extra_r: float = pa.x - max_x
+					pa.x = max_x
+					pb.x = maxf(min_x, pb.x - extra_r)
+
+				if pb.x < min_x:
+					var extra_bl: float = min_x - pb.x
+					pb.x = min_x
+					pa.x = minf(max_x, pa.x + extra_bl)
+				elif pb.x > max_x:
+					var extra_br: float = pb.x - max_x
+					pb.x = max_x
+					pa.x = maxf(min_x, pa.x - extra_br)
+
+				if va.x * dir > 0.0:
+					va.x = 0.0
+				if vb.x * dir < 0.0:
+					vb.x = 0.0
+
+				a["pos"] = pa
+				b["pos"] = pb
+				a["vel"] = va
+				b["vel"] = vb
+				a["collided"] = true
+				b["collided"] = true
+
+	return out
 
 
 ## Steps the sweeping aiming elevation angle (ping-pong between AIM_MIN_ELEV_DEG and AIM_MAX_ELEV_DEG).

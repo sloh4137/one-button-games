@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="PackedScene" path="res://minigames/pod_platformer/basketball/basketball.tscn" id="2_scene"]
+[ext_resource type="Texture2D" path="res://art/ui/pod_basketball_1v1_icon.png" id="3_icon"]
+[ext_resource type="Texture2D" path="res://art/ui/pod_basketball_1v1_title_card.png" id="4_title_card"]
+
+[resource]
+script = ExtResource("1_info")
+id = "pod_basketball_1v1"
+title = "Basketball 1v1 Tournament"
+tagline = "1v1 Round Robin into Knockout Finals — jump over rivals & sink parabolic shots!"
+how_to_play = "Full 4-player pods (1v1)! 1:◀ Left, 2:▶ Right, 3:▲ Jump, 4:O Shoot / Steal. Pods collide solidly — JUMP over rivals! With the ball: quick tap = PUMP FAKE, hold = Power-Charge Shot (slow feet as soon as you start to shoot, short launch arrow!). Defending: O = Steal Lunge from the front or above (whiff pauses you 1s!), and jump to BODY-BLOCK shots! Shoot from the 3PT HOT ZONE (moves between points!) across 2-minute Round Robin & Knockout matches!"
+icon = ExtResource("3_icon")
+title_card = ExtResource("4_title_card")
+scene = ExtResource("2_scene")
+min_players = 8
+max_players = 32
+layout = 2
+team_size = 4
+needs_full_pods = true
+min_pods = 2
+allows_host_player = false
+note_mode = 1
+round_seconds = 120.0
+default_options = {
+"mode": "1v1"
+}

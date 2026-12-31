@@ -751,8 +751,7 @@ func _launch_current_playlist_entry(skip_before: bool) -> bool:
 	var info: MinigameInfo = MinigameRegistry.get_by_id(mg_id)
 	if info == null:
 		push_warning("GameManager: Unknown minigame_id '%s' in playlist" % mg_id)
-		_advance_playlist()
-		return false
+		return _advance_playlist()
 
 	pending_minigame_info = info
 	var opts_var: Variant = entry.get("options", {})
@@ -762,18 +761,25 @@ func _launch_current_playlist_entry(skip_before: bool) -> bool:
 	return _change_scene(SHELL_SCENE)
 
 
-func _advance_playlist() -> void:
+func _advance_playlist() -> bool:
 	if current_playlist == null:
-		go_to_menu()
-		return
+		return _go_to_menu_checked()
 	playlist_index += 1
 	if playlist_index < current_playlist.size():
-		_launch_current_playlist_entry(false)
+		return _launch_current_playlist_entry(false)
 	else:
 		_clear_playlist_state()
 		save_party()
 		playlist_finished.emit()
-		go_to_menu()
+		return _go_to_menu_checked()
+
+
+func _go_to_menu_checked() -> bool:
+	get_tree().paused = false
+	Players.bot_think_callback = Callable()
+	Players.allow_join = false
+	apply_party_audio_settings()
+	return _change_scene(MENU_SCENE)
 
 
 func _clear_playlist_state() -> void:

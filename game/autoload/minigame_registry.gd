@@ -11,6 +11,8 @@ const MINIGAME_PATHS: Array[String] = [
 	"res://minigames/flappy_sword/info.tres",
 	"res://minigames/pod_platformer/target_arena/info.tres",
 	"res://minigames/pod_platformer/arena_waves/info.tres",
+	"res://minigames/pod_platformer/basketball/info_1v1.tres",
+	"res://minigames/pod_platformer/basketball/info_2v2.tres",
 	"res://minigames/press_to_win/info.tres",
 	"res://minigames/press_to_win/info_team.tres",
 ]
