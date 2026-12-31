@@ -697,7 +697,7 @@ Each milestone is one small, testable vertical slice. **All gameplay milestones 
 - Generated 21 unmistakable placeholder PNGs in `game/art/` via `game/tools/generate_pod_platformer_placeholders.py` (including translucent normal & stunned Chinese lion dance overlays, sword shooting/Qi frames, and target forming/break frames) and documented them in `game/minigames/pod_platformer/ART.md`.
 - **Done when:** 2–8 full pods (keyboard + bots) move, jump across platforms, sweep-aim, fire/recharge floating swords, jump-block/stun rivals, break targets, and finish a match with correct pod team placements and scoreboard points.
 
-### Upcoming milestones (starting with G13 — Post-Celebration Basketball!)
+### Upcoming milestones (starting with G14 — Host as a player + Story Mode playlist!)
 
 ### G12: Arena Fighter — Platform Waves (Story #7) & Boss Fight (Story #8) — ✅ Complete
 - **Stage 7 — Pill-Refining Platform Waves — ✅ Complete:**
@@ -707,11 +707,10 @@ Each milestone is one small, testable vertical slice. **All gameplay milestones 
   - Confirmed Artistic Director design: 3×3 grid platform arena (`[64..1856] × [436..1016]`, 3 bottom-tier + 2 staggered top-tier platforms) with friendly pass-through pods; 3 escalating boss attacks (2s telegraphed Row & Column Qi waves escalating to Cross & Double Row waves, plus fixed `# pods / 2` homing minions); 3 hearts per pod → translucent grounded lion + hovering ghost characters emitting scale notes & music-note-only dialogue bubbles (all pods dead → 0-pt Defeat & restart); rare Golden Revival Lotus every 30s for 5s in Phases 2 & 3; escalating moving Qi Nodes (drifting → 2-hit armored → 2-hit healing armored) triggering the Rule-of-Three Purifying Pill Clash where players mash music notes into the pill (80% fail → roar, 95% fail → roar, 100% purify into a peaceful giant player character with no final flashing banner); co-op victory with pod MVP ranking.
   - Extended shared `PodRig` / `PodPlatformerRules` with optional play bounds, pod hearts/invulnerability, Ghost mode + music-note-only dialogue bubbles, and revival; built `minigames/pod_platformer/arena_boss/` (`ArenaBossRules`, `ArenaBossStage`, `ArenaBoss`, `ArenaBossDemo`, `arena_boss.tscn`, `info.tres`), wired into `MinigameRegistry` and `MinigameShell`, generated 18 placeholder PNGs via `generate_arena_boss_placeholders.py`, and documented them in `minigames/pod_platformer/ART.md`.
 
-### G13: Post-Celebration Basketball (Story #9)
-- Confirm Artistic Director calls on team vs. FFA hoop setup, match length/score target, and ball-steal/rebound rules.
-- Build **Basketball** on the G11 pod rig: swap floating swords for a basketball with a live **parabolic trajectory arc preview** (auto-oriented toward the target hoop) while charging, hoop physics, and score tracking.
-- Generate unmistakable placeholder PNGs in `game/art/` (ball, hoop, court, UI) and update `minigames/pod_platformer/ART.md`.
-- **Done when:** pods dribble/jump/aim with a clear trajectory arc, sink shots, and complete a full celebratory match to the scoreboard.
+### G13: Post-Celebration Basketball (Story #9) — ✅ Complete
+- Confirmed Artistic Director design: **solid pod-to-pod collision physics** (`PodPlatformerRules.resolve_pod_collisions()` — pods cannot walk past each other and must jump over opponents, with smooth head-bounce vaulting); **two modes** (**1v1** for 2–8 full pods and **2v2** for 4–8 full pods); **Full Round Robin** with all matches happening simultaneously in crisp 16:9 split-screen (1–4 courts) + in-place Ready Check confirmation before every round, followed by a **Seeded Knockout Tournament** (Quarterfinals → Semifinals → full-screen Championship Final); **2-minute (120s) matches** with automatic **sudden-death overtime** on ties; **flat court with 2 side hoops** and centered tip-offs with varied vertical toss height; **true power-charge shooting** (short launch arrow + power meter, no full arc, slow feet as soon as you start to shoot, quick-tap Pump Fake); defending **Steal Lunge with 1s whiff recovery** (only from in front or directly on top — never from behind) and **jump body-blocks**; and a **point-to-point grounded 2D 3PT Hot Zone** (stays put during each point, relocates after each basket, extends up through jump height, awards +3 including off rim/backboard rebounds when ≥ 60% of the shooter's 2D body area overlaps it).
+- Extended `PodPlatformerRules` & `PodRig` (`RigMode.BASKETBALL` + `resolve_pod_collisions()`), built `minigames/pod_platformer/basketball/` (`BasketballRules`, `BasketballCourt`, `BasketballBot`, `Basketball`, `BasketballDemo`, `basketball.tscn`, `info_1v1.tres`, `info_2v2.tres`), wired both modes into `MinigameRegistry` and `MinigameShell`, generated 9 placeholder PNGs via `generate_basketball_placeholders.py`, documented them in `minigames/pod_platformer/ART.md`, and added `test_g13_basketball_checks.py` + `test_basketball_g13.gd`.
+- **Done when:** pods collide solidly and jump over rivals, aim with a live parabolic arc, steal/block shots, and play through simultaneous Round Robin into Knockout Finals in both 1v1 and 2v2 to the scoreboard.
 
 ### G14: Host as a player + Story Mode playlist
 - Wire the host virtual slot (`HOST_SLOT = 32`, button = `host_confirm`) into eligible individual games and the scoreboard.
@@ -783,6 +782,4 @@ Instead of interrupting gameplay development with piecemeal art passes, everythi
 ---
 
 ## 11. Open Artistic Director Decisions (resolved just-in-time before each milestone)
-**G12 (Arena Fighter: Platform Waves & Boss Fight) is complete ✅ — G13 (Post-Celebration Basketball) is up next!** The remaining decisions will be confirmed with you right before each milestone:
-
-1. **Post-Celebration Basketball (G13):** 2-team vs. FFA hoop setup, match length/score target, and ball-steal/rebound rules.
+**All 9 story mini-games (G7–G13, including Arena Waves, Giant Monster Boss Fight, and Post-Celebration Basketball 1v1 & 2v2) are complete ✅ — G14 (Host as a player + Story Mode playlist) is up next!**

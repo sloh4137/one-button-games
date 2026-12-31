@@ -416,30 +416,39 @@ func _change_page(delta_pages: int, keep_focus_id: String) -> void:
 			focus_id = "game_%s" % _game_cards[0].info.id
 		else:
 			focus_id = "act_join"
-	_cursor.focus_target.call_deferred(focus_id, true)
+	_apply_page_focus.call_deferred(focus_id)
+
+
+func _apply_page_focus(focus_id: String) -> void:
+	if _cursor == null or not is_inside_tree():
+		return
+	_cursor.focus_target(focus_id, true)
 	_refresh_focus_styles()
 
 
 func _build_game_card(info: MinigameInfo) -> GameCardWidget:
 	var gc: GameCardWidget = GameCardWidget.new()
 	gc.info = info
-	gc.style = _make_box(CARD_BG, BORDER_SUBTLE, 3, 18, 24, 20)
+	gc.style = _make_box(CARD_BG, BORDER_SUBTLE, 3, 18, 22, 16)
 
 	var panel: PanelContainer = PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.custom_minimum_size = Vector2(0, 220)
+	panel.clip_contents = true
 	panel.add_theme_stylebox_override("panel", gc.style)
 	gc.panel = panel
 
 	var card_row: HBoxContainer = HBoxContainer.new()
-	card_row.add_theme_constant_override("separation", 18)
+	card_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card_row.add_theme_constant_override("separation", 16)
 	panel.add_child(card_row)
 
 	if info.icon != null:
 		var icon_rect: TextureRect = TextureRect.new()
 		icon_rect.texture = info.icon
-		icon_rect.custom_minimum_size = Vector2(148, 111)
+		icon_rect.custom_minimum_size = Vector2(144, 108)
 		icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -447,18 +456,23 @@ func _build_game_card(info: MinigameInfo) -> GameCardWidget:
 
 	var pv: VBoxContainer = VBoxContainer.new()
 	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pv.add_theme_constant_override("separation", 10)
+	pv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pv.clip_contents = true
+	pv.add_theme_constant_override("separation", 6)
 	card_row.add_child(pv)
 
 	var top: HBoxContainer = HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
+	top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_theme_constant_override("separation", 10)
 	pv.add_child(top)
 
 	var t_lbl: Label = Label.new()
 	t_lbl.text = info.title
 	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t_lbl.clip_text = true
+	t_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	t_lbl.add_theme_font_override("font", FONT_BOLD)
-	t_lbl.add_theme_font_size_override("font_size", 32)
+	t_lbl.add_theme_font_size_override("font_size", 30)
 	t_lbl.add_theme_color_override("font_color", INK_DARK)
 	top.add_child(t_lbl)
 
@@ -468,34 +482,46 @@ func _build_game_card(info: MinigameInfo) -> GameCardWidget:
 	var ll: Label = Label.new()
 	ll.text = info.layout_label()
 	ll.add_theme_font_override("font", FONT_BOLD)
-	ll.add_theme_font_size_override("font_size", 16)
+	ll.add_theme_font_size_override("font_size", 15)
 	ll.add_theme_color_override("font_color", ACCENT_BLUE)
 	layout_pill.add_child(ll)
 	top.add_child(layout_pill)
 
 	var tag_lbl: Label = Label.new()
 	tag_lbl.text = info.tagline
-	tag_lbl.add_theme_font_size_override("font_size", 21)
+	tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tag_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tag_lbl.clip_text = true
+	tag_lbl.max_lines_visible = 2
+	tag_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tag_lbl.add_theme_font_size_override("font_size", 19)
 	tag_lbl.add_theme_color_override("font_color", INK_MUTED)
 	pv.add_child(tag_lbl)
 
 	var how_lbl: Label = Label.new()
 	how_lbl.text = info.how_to_play
+	how_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	how_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	how_lbl.clip_text = true
+	how_lbl.max_lines_visible = 3
+	how_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	how_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	how_lbl.add_theme_font_size_override("font_size", 17)
+	how_lbl.add_theme_font_size_override("font_size", 16)
 	how_lbl.add_theme_color_override("font_color", INK_DARK)
 	pv.add_child(how_lbl)
 
 	var bottom: HBoxContainer = HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 14)
+	bottom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_theme_constant_override("separation", 12)
 	pv.add_child(bottom)
 
 	var range_lbl: Label = Label.new()
 	var scale_str: String = info.scale.display_name() if info.scale != null else "Party Scale"
 	range_lbl.text = "%d–%d players  ·  %s" % [info.min_players, info.max_players, scale_str]
 	range_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	range_lbl.add_theme_font_size_override("font_size", 16)
+	range_lbl.clip_text = true
+	range_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	range_lbl.add_theme_font_size_override("font_size", 15)
 	range_lbl.add_theme_color_override("font_color", INK_MUTED)
 	bottom.add_child(range_lbl)
 
@@ -515,7 +541,7 @@ func _build_game_card(info: MinigameInfo) -> GameCardWidget:
 	gc.status_badge = Label.new()
 	gc.status_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	gc.status_badge.add_theme_font_override("font", FONT_BOLD)
-	gc.status_badge.add_theme_font_size_override("font_size", 18)
+	gc.status_badge.add_theme_font_size_override("font_size", 17)
 	bottom.add_child(gc.status_badge)
 
 	return gc

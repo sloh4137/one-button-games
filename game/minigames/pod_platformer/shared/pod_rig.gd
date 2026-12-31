@@ -20,9 +20,17 @@ extends Node2D
 ##   - Getting hit by another pod's sword stuns this pod for 2.0 seconds.
 
 signal sword_fired(pod: PodRig, origin_pos: Vector2, direction: Vector2, shooter_pid: int)
+signal basketball_shot(pod: PodRig, origin_pos: Vector2, launch_vel: Vector2, shooter_pid: int)
+signal pump_faked(pod: PodRig, fake_pos: Vector2, faker_pid: int)
+signal steal_swiped(pod: PodRig, swipe_origin: Vector2, swipe_facing: int, swiper_pid: int)
 signal pod_jumped(pod: PodRig, jumper_pid: int)
 signal empty_shoot_clicked(pod: PodRig, shooter_pid: int)
 signal ghost_note_pressed(pod: PodRig, seat_idx: int, pid: int)
+
+enum RigMode {
+	SWORDS,
+	BASKETBALL,
+}
 
 const CHARACTER_SCENE: PackedScene = preload("res://core/character.tscn")
 const FONT_BOLD: Font = preload("res://art/fonts/sour_gummy_bold.tres")
@@ -34,6 +42,8 @@ const TEX_QI_01: Texture2D = preload("res://art/objects/pod_sword_qi_01.png")
 const TEX_QI_02: Texture2D = preload("res://art/objects/pod_sword_qi_02.png")
 const TEX_QI_03: Texture2D = preload("res://art/objects/pod_sword_qi_03.png")
 const TEX_STUN_STARS: Texture2D = preload("res://art/objects/pod_stun_stars.png")
+const TEX_BASKETBALL: Texture2D = preload("res://art/objects/bball_ball.png")
+const TEX_SWIPE_FX: Texture2D = preload("res://art/objects/bball_swipe_fx.png")
 const TEX_HEART_FULL: Texture2D = preload("res://art/objects/waves_heart_full.png")
 const TEX_HEART_EMPTY: Texture2D = preload("res://art/objects/waves_heart_empty.png")
 
@@ -43,6 +53,7 @@ const INK_DARK: Color = Color(0.11, 0.12, 0.16, 1.0)
 const GOLD_GLOW: Color = Color(1.0, 0.88, 0.34, 1.0)
 const QI_CYAN: Color = Color(0.42, 0.88, 0.96, 1.0)
 const RAY_COLOR: Color = Color(1.0, 0.86, 0.28, 0.92)
+const BALL_ORANGE: Color = Color(0.92, 0.45, 0.15, 1.0)
 
 
 class SwordSlot extends RefCounted:
@@ -63,25 +74,46 @@ class OverlayCanvas extends Node2D:
 var pod_id: int = 1
 var hat_id: String = ""
 var pod_accent: Color = Color("#ca3c25")
+var rig_mode: RigMode = RigMode.SWORDS
+var team_side: int = 0
+var team_accent: Color = Color.TRANSPARENT
 
 ## 4 players ordered by button_index 0..3 (Left, Right, Jump, Shoot).
 var seat_players: Array[Player] = []
 var seat_characters: Array[PartyCharacter] = []
 
 ## Physics state (position is feet-center in 1920x1080 arena coords).
+var prev_position: Vector2 = Vector2.ZERO
 var velocity: Vector2 = Vector2.ZERO
 var on_ground: bool = true
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
 var facing_dir: int = 1  # +1 right, -1 left
 
-## Floating sword & aiming state.
+## Floating sword & aiming state (RigMode.SWORDS).
 var sword_slots: Array[SwordSlot] = []
 var orbit_phase: float = 0.0
 var is_aiming: bool = false
 var aim_elev_deg: float = PodPlatformerRules.AIM_START_ELEV_DEG
 var aim_sweep_dir: float = 1.0
 var highlighted_slot_idx: int = -1
+
+## Basketball possession, power-charge shooting, pump fake & steal lunge state.
+var has_ball: bool = false
+var ball_aim_phase: float = BasketballRules.BALL_AIM_START_PHASE
+var ball_aim_dir: float = 1.0
+var ball_aim_velocity: Vector2 = Vector2.ZERO
+var ball_launch_dir: Vector2 = Vector2(0.45, -0.89)
+var shoot_hold_time: float = 0.0
+var _shoot_pressed_with_ball: bool = false
+var pump_fake_timer: float = 0.0
+var pump_fake_cooldown: float = 0.0
+var steal_cooldown: float = 0.0
+var steal_swing_timer: float = 0.0
+var steal_swing_hit: bool = false
+var whiff_recovery_timer: float = 0.0
+var steal_immunity_timer: float = 0.0
+var pickup_lockout_timer: float = 0.0
 
 ## Stun state (2.0s on rival sword hit).
 var stun_timer: float = 0.0
@@ -143,6 +175,7 @@ func setup_pod(p_pod_id: int, p_players: Array[Player], start_pos: Vector2, init
 
 func reset_state(start_pos: Vector2, initial_facing: int = 1) -> void:
 	position = start_pos
+	prev_position = start_pos
 	velocity = Vector2.ZERO
 	on_ground = true
 	coyote_timer = PodPlatformerRules.COYOTE_TIME_SEC
@@ -152,6 +185,21 @@ func reset_state(start_pos: Vector2, initial_facing: int = 1) -> void:
 	aim_elev_deg = PodPlatformerRules.AIM_START_ELEV_DEG
 	aim_sweep_dir = 1.0
 	highlighted_slot_idx = -1
+	has_ball = false
+	ball_aim_phase = BasketballRules.BALL_AIM_START_PHASE
+	ball_aim_dir = 1.0
+	ball_aim_velocity = Vector2.ZERO
+	ball_launch_dir = Vector2(0.45 * float(facing_dir), -0.89).normalized()
+	shoot_hold_time = 0.0
+	_shoot_pressed_with_ball = false
+	pump_fake_timer = 0.0
+	pump_fake_cooldown = 0.0
+	steal_cooldown = 0.0
+	steal_swing_timer = 0.0
+	steal_swing_hit = false
+	whiff_recovery_timer = 0.0
+	steal_immunity_timer = 0.0
+	pickup_lockout_timer = 0.0
 	stun_timer = 0.0
 	invuln_timer = 0.0
 	is_ghost = false
@@ -169,6 +217,58 @@ func reset_state(start_pos: Vector2, initial_facing: int = 1) -> void:
 		s.ready_pop = 0.0
 	_update_character_visuals()
 	_queue_overlay_redraw()
+
+
+func set_basketball_mode(p_team_side: int, p_team_accent: Color) -> void:
+	rig_mode = RigMode.BASKETBALL
+	team_side = -1 if p_team_side < 0 else 1
+	team_accent = p_team_accent
+	_queue_overlay_redraw()
+
+
+func give_ball(with_steal_immunity: bool = true) -> void:
+	has_ball = true
+	is_aiming = false
+	ball_aim_phase = BasketballRules.BALL_AIM_START_PHASE
+	ball_aim_dir = 1.0
+	shoot_hold_time = 0.0
+	_shoot_pressed_with_ball = false
+	pickup_lockout_timer = 0.0
+	whiff_recovery_timer = 0.0
+	steal_immunity_timer = BasketballRules.STEAL_IMMUNITY_SEC if with_steal_immunity else 0.0
+	_queue_overlay_redraw()
+
+
+func clear_ball(p_pickup_lockout: float = 0.0) -> void:
+	has_ball = false
+	is_aiming = false
+	shoot_hold_time = 0.0
+	_shoot_pressed_with_ball = false
+	pickup_lockout_timer = maxf(pickup_lockout_timer, p_pickup_lockout)
+	_queue_overlay_redraw()
+
+
+func apply_steal_whiff_recovery(duration: float = BasketballRules.STEAL_WHIFF_RECOVERY_SEC) -> void:
+	whiff_recovery_timer = maxf(whiff_recovery_timer, duration)
+	_queue_overlay_redraw()
+
+
+func get_ball_hold_local_pos() -> Vector2:
+	var dribble_bob: float = 0.0
+	var lift_y: float = 0.0
+	if pump_fake_timer > 0.0:
+		var u: float = clampf(pump_fake_timer / BasketballRules.PUMP_FAKE_DURATION_SEC, 0.0, 1.0)
+		lift_y = -sin(u * PI) * 40.0
+	elif _shoot_pressed_with_ball or is_aiming:
+		lift_y = -14.0
+	elif on_ground:
+		dribble_bob = absf(sin(_elapsed * 7.5)) * 18.0
+	var fx: float = 1.0 if facing_dir >= 0 else -1.0
+	return Vector2(BasketballRules.BALL_HOLD_OFFSET_X * fx, BasketballRules.BALL_HOLD_OFFSET_Y + dribble_bob + lift_y)
+
+
+func get_ball_hold_world_pos() -> Vector2:
+	return position + get_ball_hold_local_pos()
 
 
 func is_stunned() -> bool:
@@ -440,6 +540,7 @@ func step_pod(
 	_prev_shoot_held = shoot_held
 
 	# 3. Step platformer physics
+	prev_position = position
 	var phys: Dictionary = PodPlatformerRules.step_pod_physics(
 		position,
 		velocity,
@@ -514,6 +615,173 @@ func step_pod(
 		orbit_phase = fmod(orbit_phase + PodPlatformerRules.SWORD_ORBIT_SPEED * dt, TAU)
 
 	_update_character_visuals()
+	_queue_overlay_redraw()
+
+
+## Basketball mode step:
+##   - Off-ball defenders move faster (~1.16x); ball-carrier slows while charging (0.32x grounded).
+##   - With ball: quick tap (<0.16s) = Pump Fake; hold (>=0.16s) = Power-Charge Shot along
+##     the short launch arrow (true physics launch speed, no auto-aim arc).
+##   - Without ball: Shoot = Steal Lunge (with whiff recovery if it misses; blocks use your body!).
+func step_basketball_pod(
+	delta: float,
+	held_map: Dictionary,
+	target_hoop_pos: Vector2,
+	ball_world_pos: Vector2,
+	allow_actions: bool = true,
+	ground_y: float = BasketballRules.GROUND_Y,
+	left_x: float = BasketballRules.COURT_LEFT_X,
+	right_x: float = BasketballRules.COURT_RIGHT_X,
+) -> void:
+	var dt: float = clampf(delta, 0.0, 0.05)
+	_elapsed += dt
+	prev_position = position
+
+	if pump_fake_timer > 0.0:
+		pump_fake_timer = maxf(0.0, pump_fake_timer - dt)
+	if pump_fake_cooldown > 0.0:
+		pump_fake_cooldown = maxf(0.0, pump_fake_cooldown - dt)
+	if steal_cooldown > 0.0:
+		steal_cooldown = maxf(0.0, steal_cooldown - dt)
+	if steal_swing_timer > 0.0:
+		steal_swing_timer = maxf(0.0, steal_swing_timer - dt)
+	if whiff_recovery_timer > 0.0:
+		whiff_recovery_timer = maxf(0.0, whiff_recovery_timer - dt)
+	if steal_immunity_timer > 0.0:
+		steal_immunity_timer = maxf(0.0, steal_immunity_timer - dt)
+	if pickup_lockout_timer > 0.0:
+		pickup_lockout_timer = maxf(0.0, pickup_lockout_timer - dt)
+
+	var left_held: bool = _is_role_held(PodPlatformerRules.ROLE_LEFT, held_map)
+	var right_held: bool = _is_role_held(PodPlatformerRules.ROLE_RIGHT, held_map)
+	var jump_held: bool = _is_role_held(PodPlatformerRules.ROLE_JUMP, held_map)
+	var shoot_held: bool = allow_actions and _is_role_held(PodPlatformerRules.ROLE_SHOOT, held_map)
+
+	var jump_just_pressed: bool = jump_held and not _prev_jump_held
+	var shoot_just_pressed: bool = shoot_held and not _prev_shoot_held
+	var shoot_just_released: bool = (not shoot_held) and _prev_shoot_held
+
+	_prev_jump_held = jump_held
+	_prev_shoot_held = shoot_held
+
+	# Movement speed multiplier: equal base speed; slow feet as soon as you start to shoot (or whiff)!
+	var in_whiff: bool = whiff_recovery_timer > 0.0
+	var speed_mult: float = BasketballRules.OFF_BALL_SPEED_MULT
+	if in_whiff:
+		speed_mult = BasketballRules.WHIFF_MOVE_SPEED_MULT
+	elif has_ball:
+		if (_shoot_pressed_with_ball or is_aiming) and on_ground:
+			speed_mult = BasketballRules.CHARGE_MOVE_SPEED_MULT
+		else:
+			speed_mult = BasketballRules.BALL_CARRIER_SPEED_MULT
+
+	var empty_plats: Array[Rect2] = []
+	var phys: Dictionary = PodPlatformerRules.step_pod_physics(
+		position,
+		velocity,
+		on_ground,
+		coyote_timer,
+		jump_buffer_timer,
+		left_held,
+		right_held,
+		jump_held and not in_whiff,
+		jump_just_pressed and not in_whiff,
+		false,
+		empty_plats,
+		dt,
+		left_x,
+		right_x,
+		ground_y,
+		BasketballRules.COURT_TOP_Y,
+		speed_mult,
+	)
+	position = phys["pos"] as Vector2
+	velocity = phys["vel"] as Vector2
+	on_ground = bool(phys["on_ground"])
+	coyote_timer = float(phys["coyote_timer"])
+	jump_buffer_timer = float(phys["jump_buffer_timer"])
+
+	if bool(phys["jumped"]):
+		pod_jumped.emit(self, get_seat_pid(PodPlatformerRules.ROLE_JUMP))
+
+	# Auto-face: always face target hoop while holding the ball; otherwise face the ball (or movement).
+	if has_ball:
+		facing_dir = 1 if (target_hoop_pos.x >= position.x) else -1
+		ball_launch_dir = BasketballRules.compute_launch_direction(get_ball_hold_world_pos(), target_hoop_pos)
+	else:
+		var dx_ball: float = ball_world_pos.x - position.x
+		if absf(dx_ball) > 36.0:
+			facing_dir = 1 if dx_ball > 0.0 else -1
+		elif right_held and not left_held:
+			facing_dir = 1
+		elif left_held and not right_held:
+			facing_dir = -1
+
+	# Shoot / Pump Fake (with ball) OR Steal Lunge (defending)
+	if has_ball:
+		if shoot_just_pressed:
+			_shoot_pressed_with_ball = true
+			shoot_hold_time = 0.0
+			is_aiming = false
+			ball_aim_phase = 0.0
+			ball_aim_dir = 1.0
+
+		if _shoot_pressed_with_ball:
+			if shoot_held:
+				shoot_hold_time += dt
+				if shoot_hold_time >= BasketballRules.PUMP_FAKE_MAX_HOLD_SEC:
+					if not is_aiming:
+						is_aiming = true
+						ball_aim_phase = 0.0
+						ball_aim_dir = 1.0
+					else:
+						var sw: Dictionary = BasketballRules.step_ball_aim_sweep(ball_aim_phase, ball_aim_dir, dt)
+						ball_aim_phase = float(sw["phase"])
+						ball_aim_dir = float(sw["sweep_dir"])
+					var hold_pos: Vector2 = get_ball_hold_world_pos()
+					ball_launch_dir = BasketballRules.compute_launch_direction(hold_pos, target_hoop_pos)
+					ball_aim_velocity = BasketballRules.compute_shot_velocity(hold_pos, target_hoop_pos, ball_aim_phase)
+			elif shoot_just_released or not shoot_held:
+				_shoot_pressed_with_ball = false
+				if is_aiming:
+					var launch_pos: Vector2 = get_ball_hold_world_pos()
+					var launch_vel: Vector2 = BasketballRules.compute_shot_velocity(launch_pos, target_hoop_pos, ball_aim_phase)
+					has_ball = false
+					is_aiming = false
+					shoot_hold_time = 0.0
+					pickup_lockout_timer = BasketballRules.SHOOTER_SELF_IGNORE_SEC
+					basketball_shot.emit(self, launch_pos, launch_vel, get_seat_pid(PodPlatformerRules.ROLE_SHOOT))
+				else:
+					# Quick tap (< 0.16s) -> Pump Fake!
+					shoot_hold_time = 0.0
+					if pump_fake_cooldown <= 0.0:
+						pump_fake_timer = BasketballRules.PUMP_FAKE_DURATION_SEC
+						pump_fake_cooldown = BasketballRules.PUMP_FAKE_COOLDOWN_SEC
+						pump_faked.emit(self, get_ball_hold_world_pos(), get_seat_pid(PodPlatformerRules.ROLE_SHOOT))
+	else:
+		is_aiming = false
+		_shoot_pressed_with_ball = false
+		shoot_hold_time = 0.0
+		if shoot_just_pressed and not in_whiff and steal_cooldown <= 0.0:
+			steal_cooldown = BasketballRules.STEAL_COOLDOWN_SEC
+			steal_swing_timer = BasketballRules.STEAL_SWING_DURATION_SEC
+			steal_swing_hit = false
+			velocity.x = float(facing_dir) * BasketballRules.STEAL_LUNGE_SPEED
+			steal_swiped.emit(self, get_head_world_pos(), facing_dir, get_seat_pid(PodPlatformerRules.ROLE_SHOOT))
+
+	_update_character_visuals()
+	_queue_overlay_redraw()
+
+
+## Refreshes basketball short launch arrow direction after solid pod collision adjustments.
+func refresh_basketball_preview(target_hoop_pos: Vector2) -> void:
+	if rig_mode != RigMode.BASKETBALL:
+		return
+	if has_ball:
+		var hold_pos: Vector2 = get_ball_hold_world_pos()
+		ball_launch_dir = BasketballRules.compute_launch_direction(hold_pos, target_hoop_pos)
+		if is_aiming:
+			ball_aim_velocity = BasketballRules.compute_shot_velocity(hold_pos, target_hoop_pos, ball_aim_phase)
 	_queue_overlay_redraw()
 
 
@@ -695,10 +963,13 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 		var pill_rect: Rect2 = Rect2(sx - 13.0, 2.0, 26.0, 18.0)
 		canvas.draw_rect(pill_rect, badge_col, true)
 		canvas.draw_rect(pill_rect, INK_DARK, false, 2.0)
+		var role_txt: String = PodPlatformerRules.ROLE_LABELS[i]
+		if rig_mode == RigMode.BASKETBALL and i == PodPlatformerRules.ROLE_SHOOT:
+			role_txt = "O" if has_ball else "!"
 		canvas.draw_string(
 			FONT_BOLD,
 			Vector2(sx - 13.0, 16.0),
-			PodPlatformerRules.ROLE_LABELS[i],
+			role_txt,
 			HORIZONTAL_ALIGNMENT_CENTER,
 			26.0,
 			12,
@@ -709,8 +980,10 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 	var tag_y: float = -124.0 if not (is_stunned() and on_ground) else -102.0
 	var tag_x: float = -24.0 * flip_x
 	var tag_pill: Rect2 = Rect2(tag_x - 36.0, tag_y - 17.0, 72.0, 26.0)
-	canvas.draw_rect(tag_pill, Color(0.11, 0.12, 0.16, 0.78), true)
-	canvas.draw_rect(tag_pill, GOLD_GLOW, false, 1.8)
+	var tag_bg: Color = Color(team_accent.r, team_accent.g, team_accent.b, 0.90) if team_accent.a > 0.05 else Color(0.11, 0.12, 0.16, 0.78)
+	var tag_border: Color = Color.WHITE if team_accent.a > 0.05 else GOLD_GLOW
+	canvas.draw_rect(tag_pill, tag_bg, true)
+	canvas.draw_rect(tag_pill, tag_border, false, 2.2)
 	if _hat_texture != null:
 		var badge_tex: Texture2D = Players.crop_hat_texture(_hat_texture)
 		var badge_rect: Rect2 = Players.fit_texture_rect(badge_tex, Rect2(tag_x - 32.0, tag_y - 16.0, 24.0, 24.0))
@@ -741,16 +1014,89 @@ func _draw_foreground_overlay(canvas: Node2D) -> void:
 					Color.WHITE,
 				)
 
-	# 6. Sweeping aiming ray (when holding Shoot with >= 1 sword ready)
-	if is_aiming and ready_sword_count() > 0:
-		_draw_aiming_ray(canvas)
+	if rig_mode == RigMode.BASKETBALL:
+		_draw_basketball_overlay(canvas)
+	else:
+		# 6. Sweeping aiming ray (when holding Shoot with >= 1 sword ready)
+		if is_aiming and ready_sword_count() > 0:
+			_draw_aiming_ray(canvas)
 
-	# 7. 3 Floating sword slots (ready swords OR Qi-forming recharge animation)
-	_draw_sword_slots(canvas)
+		# 7. 3 Floating sword slots (ready swords OR Qi-forming recharge animation)
+		_draw_sword_slots(canvas)
 
-	# 8. Stun stars halo & 2.0s countdown bar when stunned
-	if is_stunned():
-		_draw_stun_overlay(canvas)
+		# 8. Stun stars halo & 2.0s countdown bar when stunned
+		if is_stunned():
+			_draw_stun_overlay(canvas)
+
+
+func _draw_basketball_overlay(canvas: Node2D) -> void:
+	var hold_local: Vector2 = get_ball_hold_local_pos()
+
+	# 1. Short launch arrow + compact Power Meter while charging (NO full arc!)
+	if has_ball and is_aiming:
+		var p: float = clampf(ball_aim_phase, 0.0, 1.0)
+		var arrow_col: Color = GOLD_GLOW.lerp(Color(1.0, 0.48, 0.14, 1.0), clampf(p * 1.4, 0.0, 1.0)).lerp(Color(1.0, 0.24, 0.20, 1.0), clampf((p - 0.55) / 0.45, 0.0, 1.0))
+		var arrow_len: float = lerpf(64.0, 140.0, p)
+		var dir: Vector2 = ball_launch_dir.normalized()
+		var tip: Vector2 = hold_local + dir * arrow_len
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+
+		# Bold outlined short launch arrow
+		canvas.draw_line(hold_local, tip, INK_DARK, 12.0, true)
+		canvas.draw_line(hold_local, tip, arrow_col, 7.0, true)
+		var head_back: Vector2 = tip - dir * 20.0
+		var tri: PackedVector2Array = PackedVector2Array([
+			tip + dir * 4.0,
+			head_back + perp * 14.0,
+			head_back - perp * 14.0,
+		])
+		canvas.draw_colored_polygon(tri, arrow_col)
+		canvas.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), INK_DARK, 3.0, true)
+
+		# Compact segmented Power Meter above the lion (no cheat sweet-spot marker!)
+		var bar_w: float = 104.0
+		var bar_h: float = 16.0
+		var bar_rect: Rect2 = Rect2(-bar_w * 0.5, -162.0, bar_w, bar_h)
+		canvas.draw_rect(bar_rect, Color(0.10, 0.11, 0.16, 0.90), true)
+		var fill_w: float = (bar_w - 4.0) * p
+		if fill_w > 0.5:
+			canvas.draw_rect(Rect2(bar_rect.position + Vector2(2.0, 2.0), Vector2(fill_w, bar_h - 4.0)), arrow_col, true)
+		for tick_i: int in range(1, 4):
+			var tx: float = bar_rect.position.x + bar_w * (float(tick_i) * 0.25)
+			canvas.draw_line(Vector2(tx, bar_rect.position.y + 1.0), Vector2(tx, bar_rect.end.y - 1.0), Color(0.10, 0.11, 0.16, 0.65), 2.0)
+		canvas.draw_rect(bar_rect, Color.WHITE, false, 2.2)
+
+	# 2. Held basketball near the lion's snout (plus Pump Fake flash ring!)
+	if has_ball:
+		if pump_fake_timer > 0.0:
+			var fu: float = 1.0 - clampf(pump_fake_timer / BasketballRules.PUMP_FAKE_DURATION_SEC, 0.0, 1.0)
+			canvas.draw_arc(hold_local, lerpf(26.0, 56.0, fu), 0.0, TAU, 24, Color(1.0, 0.96, 0.68, 1.0 - fu), 4.0, true)
+		elif is_aiming:
+			var pulse: float = 0.72 + 0.28 * sin(_elapsed * 14.0)
+			canvas.draw_circle(hold_local, 28.0, Color(GOLD_GLOW.r, GOLD_GLOW.g, GOLD_GLOW.b, 0.30 * pulse))
+		var b_sz: float = BasketballRules.BALL_RADIUS * 2.0
+		if TEX_BASKETBALL != null:
+			canvas.draw_texture_rect(TEX_BASKETBALL, Rect2(hold_local - Vector2(b_sz, b_sz) * 0.5, Vector2(b_sz, b_sz)), false, Color.WHITE)
+		else:
+			canvas.draw_circle(hold_local, BasketballRules.BALL_RADIUS, BALL_ORANGE)
+
+	# 3. Steal lunge swipe FX
+	if steal_swing_timer > 0.0:
+		var fx: float = 1.0 if facing_dir >= 0 else -1.0
+		var swing_pos: Vector2 = get_head_local_pos() + Vector2(68.0 * fx, 0.0)
+		var alpha_s: float = clampf(steal_swing_timer / BasketballRules.STEAL_SWING_DURATION_SEC, 0.0, 1.0)
+		canvas.draw_set_transform(swing_pos, 0.0, Vector2(fx, 1.0))
+		if TEX_SWIPE_FX != null:
+			canvas.draw_texture_rect(TEX_SWIPE_FX, Rect2(-56.0, -56.0, 112.0, 112.0), false, Color(1.0, 1.0, 1.0, alpha_s))
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 4. Steal-lunge whiff recovery indicator
+	if whiff_recovery_timer > 0.0:
+		var w_frac: float = clampf(whiff_recovery_timer / BasketballRules.STEAL_WHIFF_RECOVERY_SEC, 0.0, 1.0)
+		var wr: Rect2 = Rect2(-38.0, -152.0, 76.0, 8.0)
+		canvas.draw_rect(wr, Color(0.10, 0.11, 0.16, 0.82), true)
+		canvas.draw_rect(Rect2(wr.position + Vector2(1.5, 1.5), Vector2((73.0) * w_frac, 5.0)), Color(1.0, 0.50, 0.34, 0.95), true)
+		canvas.draw_rect(wr, INK_DARK, false, 1.5)
 
 
 func _draw_ghost_overlay(canvas: Node2D) -> void:

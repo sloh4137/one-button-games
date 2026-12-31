@@ -143,10 +143,14 @@ func _on_focus_changed(target: HostCursor.Target) -> void:
 func _on_confirm_pressed(target: HostCursor.Target) -> void:
 	if target == null:
 		return
+	if _cursor != null:
+		_cursor.active = false
 	if target.id == "continue":
 		Sfx.play_winner_jingle()
 		if not GameManager.continue_saved_party():
-			get_tree().change_scene_to_file(INITIAL_SCENE)
+			var tree: SceneTree = get_tree()
+			if tree != null:
+				tree.change_scene_to_file(INITIAL_SCENE)
 	elif target.id == "new_party":
 		Sfx.play_degree(0, 4, 0.05)
 		GameManager.start_new_party(true)
